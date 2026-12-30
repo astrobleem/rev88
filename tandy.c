@@ -40,7 +40,7 @@ void voice(const Motor *m)
 
 #endif
 
-static void unpack(const Byte *r, int lines)
+static void unpack(const Byte __far *r, int lines)
 {
     unsigned b, count = 0, repeats = 0;
     int y;

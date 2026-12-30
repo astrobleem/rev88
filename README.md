@@ -16,9 +16,24 @@ The simulation uses integer arithmetic and synthesized engine sounds.
 Try `REVGA /SB`, press **F4** then **4** for the Blown Big Block, tap
 **F** to latch the throttle and **E** to shift up. **U** switches the
 speedometer between MPH and km/h. Add `/KMH` to start in metric.
-Use `REVGA /CGA`, `/EGA` or `/VGA` to select a supported mode explicitly.
 Only run `REV` on a compatible Tandy. Only add `/TWIN` with a working
 second PSG at 2C0h.
+
+## VGA monitor compatibility
+
+On a VGA card, `REVGA` now defaults to standard BIOS mode 12h,
+**640×480 at approximately 60 Hz**. Run `REVGA /VGA60 /TEST` for a
+silent check. The dashboard appears for a few seconds and then restores
+the DOS display automatically. Press any key to end the test early.
+If the picture looks good, run `REVGA /VGA60` or `REVGA /VGA60 /SB`.
+
+Use `REVGA /VGA` for the original, faster 320×200 mode 13h. VGA cards
+usually scan it as 400 lines at about 70 Hz. `/CGA` and `/EGA` still
+select their original modes and can produce the same 70 Hz timing on
+a VGA card. REVGA can detect the adapter but cannot tell whether a
+monitor or converter accepts the signal. Check the supported timings
+before trying a mode. If normal DOS color text works, `REVPC` offers
+the same engine, timing, audio and garage controls in text mode.
 
 ## Sound cards
 
@@ -215,9 +230,11 @@ across all eight factory builds.
   The front end takes a short snapshot with the update callback deferred.
   Drawing and the peak scan happen with updates enabled.
 * pcgfx.c converts changed areas of a 32 KiB packed dashboard into
-  interleaved CGA mode 04h, planar EGA mode 0Dh or VGA mode 13h with
-  a custom palette. Cyan traces hp, yellow traces torque (magenta
-  on CGA) and the white cursor follows RPM.
+  interleaved CGA mode 04h, planar EGA mode 0Dh, planar VGA mode 12h
+  or packed VGA mode 13h. Mode 12h doubles each pixel horizontally and
+  maps every five source lines to twelve scanlines to fill a 4:3 screen.
+  Both VGA modes share a custom palette. Cyan traces hp, yellow traces
+  torque (magenta on CGA) and the white cursor follows RPM.
 * fm.c drives five OPL2 voices for combustion, harmonics, compressor,
   gearbox and exhaust. sb.c adds 8 kHz mono, 8-bit single-cycle DMA for
   the starter, shift clunk, exhaust pop, blow-off hiss and flutter.
@@ -262,6 +279,20 @@ The engine test checks speed conversion, roller inertia, tuning limits,
 boost, shifts, power, muting, key decoding and over 40,000 randomized
 steps. The audio test checks OPL register writes, layered output,
 effect triggers and BLASTER parsing across all eight factory builds.
+
+For the DOS-only VGA regression test, build from the project root in
+the same Watcom environment, then run `VIDEO.EXE` in VGA DOSBox.
+
+```sh
+cd build
+wcl -q -bt=dos -0 -ms -ecc -os -s -w4 -wx -i=.. -i=../libtandy/include \
+  -k4096 -fe=VIDEO.EXE ../tests/video.c ../pcgfx.c ../libtandy/src/lt_gfx.c \
+  ../libtandy/adapters/lt_dos_app_dos.c ../libtandy/adapters/lt_dos.c
+cd ..
+```
+
+It checks the automatic and explicit modes, reads all four planes
+after full and partial updates, and checks that DOS regains its mode.
 
 Add `/DEMO` to print timer and restoration diagnostics on exit. With a
 working DSP the demo also prints the count of completed digital effects.

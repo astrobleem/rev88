@@ -5,13 +5,26 @@ Copy the EXE for your machine. Each one stands alone.
 
 REV       Tandy 1000 mode 9, PSG at C0h and PC speaker.
 REVGA     Color PC graphics with PC speaker. Auto-selects
-          CGA, EGA or VGA. Try REVGA /CGA to force four
-          colors. /EGA and /VGA also work if supported.
+          CGA, EGA or VGA. VGA now defaults to 640x480.
 REVPC     Color PC 80x25 text with PC speaker.
 
 Use plain DOS. Start with the volume low and exit with Esc.
 The program takes over the keyboard and timer while running.
 Add /DEMO to any command for a short automatic pull.
+
+VGA MONITOR CHECK
+-----------------
+REVGA /VGA60 /TEST   Briefly show 640x480 at about 60 Hz.
+                     Press a key or wait for DOS to return.
+REVGA /VGA60         Run the bench in the same mode.
+REVGA /VGA           Original fast 320x200 at about 70 Hz.
+
+Use a timing supported by your monitor. /TEST is silent
+and ends automatically even if the picture stays black.
+REVGA detects the video card only. /CGA and /EGA can still
+output 70 Hz on VGA hardware. If normal DOS text works,
+REVPC keeps the controls, sound options and garage in text.
+Use REV only on compatible Tandy hardware.
 
 SOUND OPTIONS
 -------------

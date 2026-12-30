@@ -5,6 +5,8 @@
 #include "builds.h"
 #include "sb.h"
 #ifdef PC_GRAPHICS
+#include <bios.h>
+#include <i86.h>
 #include "pcgfx.h"
 #endif
 
@@ -111,6 +113,9 @@ int main(int argc, char **argv)
     unsigned since = 0;
     int notice = 0;
     int ok, i, option = 0, sound = 0, active = 0, metric = 0;
+#ifdef PC_GRAPHICS
+    int test = 0;
+#endif
     for (i=1; i<argc; ++i) {
         if (stricmp(argv[i], "/demo") == 0) demo = 1;
         else if (!stricmp(argv[i], "/sb")) sound = SOUND_BLASTER;
@@ -120,12 +125,17 @@ int main(int argc, char **argv)
         else if (!stricmp(argv[i], "/cga")) option = CGA;
         else if (!stricmp(argv[i], "/ega")) option = EGA;
         else if (!stricmp(argv[i], "/vga")) option = VGA;
+        else if (!stricmp(argv[i], "/vga60")) option = VGA60;
+        else if (!stricmp(argv[i], "/test")) test = 1;
 #elif !defined(PC_ONLY)
         else if (stricmp(argv[i], "/twin") == 0) option = 1;
 #endif
         else {
 #ifdef PC_GRAPHICS
-            puts("REVGA [/CGA | /EGA | /VGA] [/DEMO] - default is auto");
+            puts("REVGA [/CGA | /EGA | /VGA60 | /VGA] [/TEST] [/DEMO]");
+            puts("  /VGA60  640x480 at 60 Hz (default on VGA)");
+            puts("  /VGA    Original 320x200 at about 70 Hz");
+            puts("  /TEST   Show the panel briefly and return to DOS");
 #elif defined(PC_ONLY)
             puts("REVPC [/DEMO]  - color text and PC speaker");
 #else
@@ -140,10 +150,32 @@ int main(int argc, char **argv)
     }
     if (!panel_open(option)) {
         puts("REV 88   Required video mode unavailable. Check the README.");
+#ifdef PC_GRAPHICS
+        puts("Try REVPC for 80x25 color text.");
+#endif
         return 1;
     }
     motor_init(&live);
     live.metric=metric;
+#ifdef PC_GRAPHICS
+    /* A dark monitor must not require a blind keypress to get back to
+       DOS. Leave the BIOS clock and keyboard in charge during the test. */
+    if (test) {
+        motor_measure(&live);
+        panel_draw(&live);
+        garage_notice("VIDEO TEST   ANY KEY TO EXIT");
+        for (i=0;i<60;i++) {
+            if (_bios_keybrd(_KEYBRD_READY)) {
+                _bios_keybrd(_KEYBRD_READ);
+                break;
+            }
+            delay(100);
+        }
+        panel_close();
+        puts("Video test ended. If the screen was blank, try REVPC.");
+        return 0;
+    }
+#endif
     card_open(sound);
     live.card=card_type ? 1 : 0;
 #ifndef PC_ONLY

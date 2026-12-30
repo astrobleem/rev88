@@ -229,7 +229,10 @@ def encode(buf):
     return result
 
 def table(f, name, data):
-    f.write(f'static const unsigned char {name}[] = {{\n')
+    # The two large RLE images are only used at startup and page changes.
+    # Leave near heap space for the DOS runtime and garage file handles.
+    space = '__far ' if name in ('cockpit', 'vehicle_panel') else ''
+    f.write(f'static const unsigned char {space}{name}[] = {{\n')
     for n in range(0,len(data),24):
         f.write(','.join(str(x) for x in data[n:n+24])+',\n')
     f.write('};\n')
