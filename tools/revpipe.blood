@@ -1,0 +1,653 @@
+/// Wheelspin and exhaust. Rear axle close-up, shot in metres from road level.
+/// 24 frames cover one spoke interval. Four tread blocks pass in that interval.
+namespace bloodshot.revpipe
+
+priv fn vec(x: f32,y: f32,z: f32) -> bloodshot.V3 { bloodshot.v3(x,y,z) }
+priv fn at(x: f32,y: f32,z: f32) -> bloodshot.Transform3D { bloodshot.Transform3D.at(vec(x,y,z)) }
+priv fn pt(r: f32,h: f32) -> bloodshot.Profile3D { bloodshot.profile3d(r,h) }
+priv fn alloy(r: f32,g: f32,b: f32,rough: f32) -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo: vec(r,g,b), metallic: 0.94, roughness: rough }
+}
+
+@derive(Copy)
+pub struct Lens {
+    priv eye_x: f32
+    priv eye_y: f32
+    priv eye_z: f32
+    priv aim_x: f32
+    priv aim_y: f32
+    priv aim_z: f32
+    priv lens: f32
+    priv ev: f32
+    priv pipe_x: f32
+    priv pipe_y: f32
+    priv pipe_z: f32
+}
+
+priv fn framing(mut args: bloodshot.FilmParams) -> Lens fails { bloodshot.Error } {
+    let eye_x = args.float(bloodshot.FloatParam {
+        name: "eye_x", domain: .Camera, initial: 1.12, min: -3.0, max: 4.0, help: "Shot eye_x"
+    })?
+    let eye_y = args.float(bloodshot.FloatParam {
+        name: "eye_y", domain: .Camera, initial: 0.165, min: -3.0, max: 4.0, help: "Shot eye_y"
+    })?
+    let eye_z = args.float(bloodshot.FloatParam {
+        name: "eye_z", domain: .Camera, initial: 1.61, min: -3.0, max: 4.0, help: "Shot eye_z"
+    })?
+    let aim_x = args.float(bloodshot.FloatParam {
+        name: "aim_x", domain: .Camera, initial: -0.188, min: -3.0, max: 4.0, help: "Shot aim_x"
+    })?
+    let aim_y = args.float(bloodshot.FloatParam {
+        name: "aim_y", domain: .Camera, initial: 0.34, min: -3.0, max: 4.0, help: "Shot aim_y"
+    })?
+    let aim_z = args.float(bloodshot.FloatParam {
+        name: "aim_z", domain: .Camera, initial: 0.185, min: -3.0, max: 4.0, help: "Shot aim_z"
+    })?
+    let lens = args.float(bloodshot.FloatParam {
+        name: "lens", domain: .Camera, initial: 24.2, min: 12.0, max: 50.0, help: "Shot lens"
+    })?
+    let ev = args.float(bloodshot.FloatParam {
+        name: "ev", domain: .Camera, initial: 1.26, min: -3.0, max: 4.0, help: "Shot ev"
+    })?
+    let pipe_x = args.float(bloodshot.FloatParam {
+        name: "pipe_x", domain: .Camera, initial: -0.112, min: -3.0, max: 4.0, help: "Shot pipe_x"
+    })?
+    let pipe_y = args.float(bloodshot.FloatParam {
+        name: "pipe_y", domain: .Camera, initial: 0.266, min: -3.0, max: 4.0, help: "Shot pipe_y"
+    })?
+    let pipe_z = args.float(bloodshot.FloatParam {
+        name: "pipe_z", domain: .Camera, initial: 0.586, min: -3.0, max: 4.0, help: "Shot pipe_z"
+    })?
+    Lens {
+        eye_x: eye_x.to_f32()
+        eye_y: eye_y.to_f32()
+        eye_z: eye_z.to_f32()
+        aim_x: aim_x.to_f32()
+        aim_y: aim_y.to_f32()
+        aim_z: aim_z.to_f32()
+        lens: lens.to_f32()
+        ev: ev.to_f32()
+        pipe_x: pipe_x.to_f32()
+        pipe_y: pipe_y.to_f32()
+        pipe_z: pipe_z.to_f32()
+    }
+}
+
+@derive(Copy)
+pub struct Rear {
+    priv lens: Lens
+    priv tire: bloodshot.MeshId
+    priv lugs: bloodshot.MeshId
+    priv side: bloodshot.MeshId
+    priv brake: bloodshot.MeshId
+    priv bead: bloodshot.MeshId
+    priv rim: bloodshot.MeshId
+    priv spokes: bloodshot.MeshId
+    priv cap: bloodshot.MeshId
+    priv studs: bloodshot.MeshId
+    priv outlet: bloodshot.MeshId
+    priv cuts: bloodshot.MeshId
+    priv bore: bloodshot.MeshId
+    priv band: bloodshot.MeshId
+    priv tube: bloodshot.MeshId
+    priv bumper: bloodshot.MeshId
+    priv recess: bloodshot.MeshId
+    priv lensbox: bloodshot.MeshId
+    priv ribbon: bloodshot.MeshId
+    priv bar: bloodshot.MeshId
+    priv fin: bloodshot.MeshId
+    priv edge: bloodshot.MeshId
+    priv door: bloodshot.MeshId
+    priv arch: bloodshot.MeshId
+    priv liner: bloodshot.MeshId
+    priv badge: bloodshot.MeshId
+    priv stripes: bloodshot.MeshId
+    priv lamps: bloodshot.MeshId
+    priv brow: bloodshot.MeshId
+    priv front: bloodshot.MeshId
+    priv lip: bloodshot.MeshId
+    priv roller: bloodshot.MeshId
+    priv bars: bloodshot.MeshId
+    priv pin: bloodshot.MeshId
+    priv socket: bloodshot.MeshId
+    priv stripesafe: bloodshot.MeshId
+    priv mesh: bloodshot.MeshId
+
+    priv plate: bloodshot.MeshId
+    priv card: bloodshot.MeshId
+}
+
+priv fn tread() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    // The centre rib and chevrons repeat every 15 degrees. Shoulder
+    // blocks roll up around the carcass instead of sliding on a plane.
+    for row in 0..24 {
+        let a = row.to_f32() * std.f32.TAU / 24.0
+        let root = at(0.0,0.0,0.0).pitch(a)
+        m.push_beveled_box(vec(0.038,0.077,0.019),0.003,2,root.compose(at(0.0,0.0,0.34)))
+        for lane in 0..2 {
+            let k = lane.to_f32()*2.0 - 1.0
+            let rake = bloodshot.Transform3D {
+                x: vec(1.0,k*0.49,0.0), y: vec(0.0,1.0,0.0), z: vec(0.0,0.0,1.0)
+            }
+            let block = root.compose(at(k*0.055,-0.012,0.338))
+            m.push_beveled_box(vec(0.053,0.069,0.021),0.0035,2,block.compose(rake))
+            let shoulder = root.compose(at(k*0.115,0.012,0.332))
+            let tilt = bloodshot.Transform3D {
+                x: vec(1.0,k*0.32,-k*0.14), y: vec(0.0,1.0,0.0), z: vec(k*0.14,0.0,1.0)
+            }
+            m.push_beveled_box(vec(0.049,0.067,0.023),0.004,2,shoulder.compose(tilt))
+        }
+    }
+    move m
+}
+
+priv fn machined() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..6 {
+        let a = i.to_f32() * std.f32.TAU / 6.0
+        let root = at(0.0,0.0,0.0).pitch(a)
+        m.push_beveled_box(vec(0.006,0.074,0.014),0.002,2,
+            root.compose(at(0.145,0.118,-0.005)).yaw(0.22))
+    }
+    move m
+}
+
+priv fn star(bolts: bool) -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..6 {
+        let hub = at(0.0,0.0,0.0).pitch(i.to_f32() * std.f32.TAU / 6.0)
+        if bolts {
+            m.push_box_xform(vec(0.022,0.016,0.016),hub.compose(at(0.162,0.047,0.0)),1.0)
+        } else {
+            m.push_beveled_box(vec(0.033,0.159,0.048),0.006,2,hub.compose(at(0.128,0.113,0.0)).yaw(0.22))
+        }
+    }
+    move m
+}
+
+priv fn axle(x: f32) -> bloodshot.Transform3D {
+    bloodshot.Transform3D { x: vec(0.0,-1.0,0.0), y: vec(1.0,0.0,0.0), origin: vec(x,0.0,0.0) }
+}
+
+// Wrap one continuous skin from the deck around the rear wheel.
+// The same moving section drives the light, grille and diffuser.
+priv fn ease(v: f32) -> f32 {
+    let t = if v < 0.0 { 0.0f32 } else if v > 1.0 { 1.0f32 } else { v }
+    t*t*(3.0-2.0*t)
+}
+
+priv fn crest(x: f32) -> f32 { std.f32.exp(-x*x) }
+priv fn shoulder(u: f32) -> f32 {
+    0.558 - 0.066*crest((u-0.338)/0.229) + 0.031*crest((u-0.665)/0.148)
+}
+priv fn hem(u: f32) -> f32 {
+    0.377 + 0.01*crest((u-0.456)/0.243) - 0.023*ease((u-0.51)/0.32) + 0.027*ease((u-0.852)/0.17)
+}
+priv fn spine(u: f32) -> f32 {
+    0.415 + 0.008*crest((u-0.40)/0.27) + 0.099*ease((u-0.565)/0.305)
+}
+priv fn arc(y: f32) -> f32 {
+    let d = if y > 0.711 { 0.363f32 } else { y-0.348 }
+    std.f32.sqrt(0.389*0.389-d*d)
+}
+
+priv fn skin(u: f32,y: f32,lift: f32) -> bloodshot.V3 {
+    let k = 1.0-u
+    let a = k*k*k
+    let b = 3.0*k*k*u
+    let c = 3.0*k*u*u
+    let d = u*u*u
+    let x = -0.84*a - 0.093*b + 0.132*c + 0.14*d
+    let z = 0.626*a + 0.667*b + 0.69*c + 0.372*d
+    let wrap = ease((u-0.496)/0.49)
+    let lip = ease((u-0.78)/0.22)
+    let crown = shoulder(u)
+    let sill = hem(u)
+    let depth = 0.015*crest((y-crown-0.021)/0.056) + 0.006*crest((y-sill-0.078)/0.107)
+        - 0.019*crest((y-sill+0.006)/0.044) - 0.049*ease((y-crown-0.06)/0.151)
+
+    let offset = lift + depth*(1.0-0.77*lip)
+    vec(x+0.033*lip+0.002*crest((u-0.974)/0.022)+wrap*offset,
+        y,z+(arc(y)-0.372)*lip+(1.0-wrap)*offset)
+}
+
+priv fn width(u: f32) -> f32 {
+    let fold = (u-0.776)/0.092
+    if fold<=0.0 { 1.0 }
+    else if fold>=1.0 { 0.0 }
+    else { std.f32.sqrt(1.0-fold*fold) }
+}
+
+priv fn surround(u: f32,v: f32) -> f32 {
+    let mid = (shoulder(u)+spine(u))*0.5
+    mid+(v-0.5)*width(u)*(shoulder(u)-spine(u))
+}
+
+priv fn opening(u: f32,y: f32) -> f32 {
+    ease((y-surround(u,0.0)+0.016)/0.023)*ease((surround(u,1.0)+0.016-y)/0.023)*ease((0.875-u)/0.028)
+}
+
+priv fn sheet(layer: u64,u: f32,v: f32) -> bloodshot.V3 {
+    let h = hem(u)
+    if layer == 0 {
+        let y = h+(0.794-h)*v
+        return skin(u,y,-0.036*opening(u,y))
+    }
+    if layer == 1 {
+        let t = u*0.8679
+        let y = surround(t,v)
+        return skin(t,y,0.004-0.036*opening(t,y))
+    }
+    if layer == 2 {
+        let t = u*0.868
+        let y = surround(t,1.0)+(v-0.55)*(0.004+0.029*ease((1.0-u)/0.054))
+        return skin(t,y,0.003+0.006*std.f32.sin(v*std.f32.PI))
+    }
+    if layer == 3 {
+        let t = u*0.865
+        let y = surround(t,1.0)+(v-0.5)*(0.009+0.004*crest((t-0.67)/0.21))*(0.12+0.88*ease((1.0-u)/0.066))
+        return skin(t,y,0.012+0.001*std.f32.sin(v*std.f32.PI))
+    }
+    if layer == 4 {
+        let t = 0.099+u*0.765
+        let y = surround(t,1.0)-0.009*(1.0-u)-0.023*std.f32.sin(std.f32.PI*u)+(v-0.5)*0.0048
+        return skin(t,y,0.010)
+    }
+    if layer == 5 {
+        return skin(u,h-0.015+0.021*v,0.002+0.004*std.f32.sin(v*std.f32.PI))
+    }
+    if layer == 6 {
+        let y = h+0.005*v
+        return skin(u,y,0.006)
+    }
+    if layer == 8 {
+        let t = -1.16+u*(1.16-arc(0.22+0.61*v))
+        let z = 0.22+0.61*v
+        let depth = 0.035*ease((z-0.225)/0.17) - 0.018*crest((z-0.35)/0.138) + 0.011*crest((u-0.986)/0.019)
+        return vec(0.145+depth,z,t)
+    }
+    if layer == 9 {
+        let a = 0.057+v*3.52
+        return vec(-0.386+u*0.538,0.348+0.384*std.f32.sin(a),0.384*std.f32.cos(a))
+    }
+    if layer == 10 {
+        let z = 0.141-(0.303+0.042*v)*u
+        let h = 0.348+std.f32.sqrt(0.389*0.389-z*z)
+        let x0 = skin(1.0,0.711,0.0).x
+        let x1 = 0.180+0.011*crest((1.0-0.986)/0.019)
+        let x = x0+(x1-x0)*ease(u)
+        return vec(x+0.006*crest((v-0.14)/0.16)-0.014*v,h+0.084*v,z)
+    }
+    if layer == 11 {
+        let y = 0.222+0.5*v
+        let z = -arc(y)
+        return vec(0.089+0.076*u,y,z)
+    }
+    // Continuous rolled arch. The inner return sits outboard of the
+    // tread, leaving the contact patch fixed even at full squat.
+    if layer == 12 {
+        let a = 1.463-u*3.35
+        let fade = ease(u/0.204)*ease((1.0-u)/0.196)
+        let r = 0.385-0.031*fade+(0.009+0.046*fade)*v
+        let rolled = 0.021*ease(v/0.31)-0.031*ease((v-0.281)/0.719)
+        let x = 0.163+(0.004+rolled)*fade
+        return vec(x,0.348+r*std.f32.cos(a),r*std.f32.sin(a))
+    }
+    let y = hem(1.0)-0.013+(0.728-hem(1.0))*v
+    skin(1.0,y,0.0).sub(vec(0.091*(1.0-u),0.0,0.0))
+}
+
+priv fn surface(layer: u64,across: u64,high: u64) -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..(across+1) {
+        let u = i.to_f32()/across.to_f32()
+        for j in 0..(high+1) {
+            let v = j.to_f32()/high.to_f32()
+            m.vertex(sheet(layer,u,v),vec(0.0,0.0,1.0),u,v)
+            if i>0 && j>0 {
+                let n = i*(high+1)+j
+                m.triangle(n-high-2,n-1,n)
+                m.triangle(n-high-2,n,n-high-1)
+            }
+        }
+    }
+    bloodshot.mesh_recompute_normals(mut m)
+    move m
+}
+
+priv fn honeycomb() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    let strut = bloodshot.TubeOptions { r0: 0.00160, r1: 0.00160, segments: 5, cap: false }
+    for j in 0..8 {
+        let y = 0.427+j.to_f32()*0.023
+        for i in 0..46 {
+            let u = 0.112+i.to_f32()*0.016+0.008*(j%2).to_f32()
+            if y < spine(u)+0.012 || y > shoulder(u)-0.022 { continue }
+            for q in 0..3 {
+                let a = (q.to_f32()+0.5)*std.f32.PI/3.0
+                let b = a+std.f32.PI/3.0
+                let p0 = skin(u+0.00924*std.f32.cos(a),y+0.01534*std.f32.sin(a),-0.026)
+                let p1 = skin(u+0.00924*std.f32.cos(b),y+0.01534*std.f32.sin(b),-0.026)
+                m.push_tube(p0,p1,strut)
+            }
+        }
+    }
+    move m
+}
+
+// A raked pair of polished eights pinned to the mesh.
+priv fn badgepoint(u: f32,x: f32,y: f32,lift: f32) -> bloodshot.V3 {
+    skin(u+0.0045*x+0.0026*y,0.472+0.0052*y,lift)
+}
+
+priv fn script() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..2 {
+        let t = 0.558+i.to_f32()*0.043
+        let stroke = bloodshot.TubeOptions { r0: 0.00465, r1: 0.00465, segments: 7 }
+        for j in 0..3 {
+            let h = j.to_f32()*4.0
+            m.push_tube(badgepoint(t,0.0,h,-0.013),badgepoint(t,5.5,h,-0.013),stroke)
+        }
+        for j in 0..2 {
+            let x = j.to_f32()*5.5
+            m.push_tube(badgepoint(t,x,0.0,-0.013),badgepoint(t,x,8.0,-0.013),stroke)
+        }
+    }
+    move m
+}
+
+priv fn slash() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..2 {
+        let t = 0.518+i.to_f32()*0.019
+        m.push_tube(badgepoint(t,0.0,0.0,-0.013),badgepoint(t,0.0,8.0,-0.013),
+            bloodshot.TubeOptions { r0: 0.005, r1: 0.007, segments: 7 })
+    }
+    move m
+}
+
+priv fn diodes() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..58 {
+        let u = 0.12+0.0124*i.to_f32()
+        let left = skin(u,surround(u,1.0),0.0137)
+        let right = skin(u+0.0065,surround(u+0.0065,1.0),0.0137)
+        m.push_tube(left,right,bloodshot.TubeOptions { r0: 0.00235, r1: 0.00235, segments: 5 })
+    }
+    move m
+}
+
+// At 307 mm either side of the axle each 116 mm drum is tangent
+// to the 348 mm tire. The roller spins three turns per revolution.
+// Twelve shallow grip bars give an angular reference when it crawls.
+priv fn bars() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..12 {
+        let roll = at(0.0,0.0,0.0).pitch(i.to_f32()*std.f32.TAU/12.0)
+        m.push_beveled_box(vec(0.516,0.009,0.0026),0.001,1,roll.compose(at(-0.008,0.0,0.115)))
+    }
+    move m
+}
+
+priv fn drum() -> bloodshot.Mesh3D {
+    bloodshot.Mesh3D.lathe([
+        pt(0.0,-0.287),pt(0.094,-0.287),pt(0.113,-0.278)
+        pt(0.114,-0.274),pt(0.114,0.258),pt(0.112,0.262)
+        pt(0.109,0.266),pt(0.102,0.268),pt(0.098,0.265)
+        pt(0.093,0.26),pt(0.075,0.26),pt(0.071,0.27)
+        pt(0.067,0.273),pt(0.053,0.273),pt(0.049,0.279)
+        pt(0.041,0.283),pt(0.031,0.283),pt(0.03,0.313),pt(0.0,0.313)
+    ],96)
+}
+
+priv fn guard() -> bloodshot.Mesh3D {
+    let m = bloodshot.Mesh3D {}
+    for i in 0..9 {
+        let x = -0.623 + i.to_f32()*0.062
+        m.push_box_xform(vec(0.034,0.073,0.002),
+            bloodshot.Transform3D { y: vec(-0.46,1.0,0.0),origin: vec(x,0.025,0.486) },1.0)
+    }
+    move m
+}
+
+priv fn rollers(r: Rear,mut s: bloodshot.Scene3D,angle: f32) {
+    let steel = alloy(0.45,0.493,0.58,0.325)
+    let knurl = alloy(0.112,0.127,0.157,0.485)
+    let black = alloy(0.044,0.053,0.073,0.365)
+    let yellow = bloodshot.Material3D { albedo: vec(0.94,0.411,0.006), roughness: 0.331, metallic: 0.265 }
+    let enamel = bloodshot.Material3D { albedo: vec(0.015,0.072,0.181), roughness: 0.298, metallic: 0.396 }
+    for i in 0..2 {
+        let z = if i==0 { 0.307f32 } else { -0.307f32 }
+        let shaft = at(0.0,0.0,z).pitch(3.0*angle)
+        s.instance(r.roller,shaft.compose(axle(0.0)),steel)
+        s.instance(r.bars,shaft,knurl)
+        s.instance(r.band,shaft.compose(axle(0.237).scaled(1.16,0.81,1.16)),yellow)
+        s.instance(r.band,shaft.compose(axle(-0.241).scaled(1.16,0.81,1.16)),yellow)
+        for j in 0..6 {
+            let f = shaft.pitch(j.to_f32()*std.f32.TAU/6.0)
+            s.instance(r.pin,f.compose(at(0.267,0.082,0.0).compose(axle(0.0))),black)
+        }
+        s.instance(r.plate,at(0.354,-0.052,z).scaled(0.105,0.205,0.164),enamel)
+        s.instance(r.socket,at(0.405,0.0,z).compose(axle(0.0)),steel)
+        s.instance(r.pin,at(0.419,0.0,z).compose(axle(0.0).scaled(2.8,1.41,2.8)),black)
+    }
+    s.instance(r.plate,at(-0.148,-0.084,0.0).scaled(1.43,0.146,1.045),black)
+    s.instance(r.plate,at(-0.562,-0.035,0.0).scaled(0.531,0.229,0.885),enamel)
+    s.instance(r.plate,at(0.412,-0.065,0.0).scaled(0.253,0.131,0.902),enamel)
+    s.instance(r.plate,at(-0.412,0.02,0.463).scaled(0.719,0.102,0.044),yellow)
+    s.instance(r.stripesafe,at(0.0,0.0,0.0),black)
+    s.instance(r.plate,at(0.218,-0.028,0.486).scaled(0.54,0.085,0.06),enamel)
+}
+
+priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
+    let dyno = frame>=35
+    let pose = if dyno { frame-35 } else { frame }
+    let t0 = r.lens
+    let aim = vec(t0.aim_x,t0.aim_y,t0.aim_z)
+    let camera = bloodshot.Camera3D {
+        eye: vec(t0.eye_x,t0.eye_y,t0.eye_z), target: aim, fov_y_deg: t0.lens, focus_distance: 1.76
+    }
+    s.begin(camera, bloodshot.Trace3D {
+        spp: 24u32, bounces: 4u32, denoise_passes: 2u32, sample_key: .Some(88u64)
+        environment: vec(0.14,0.19,0.28), exposure: t0.ev
+    })
+    let nickel = alloy(0.74,0.82,0.9,0.145)
+    let chrome = alloy(0.9,0.92,0.955,0.075)
+    let black = bloodshot.Material3D { albedo: vec(0.004,0.005,0.007), roughness: 0.89 }
+    let rubber = bloodshot.Material3D { albedo: vec(0.031,0.033,0.037), roughness: 0.53 }
+    let paint = bloodshot.Material3D {
+        albedo: vec(0.54,0.006,0.010), metallic: 0.48, roughness: 0.205
+        clearcoat: 0.79, coat_roughness: 0.075
+    }
+    let angle = (if pose<24 { pose } else { 0u64 }).to_f32() * std.f32.TAU / 144.0
+    let wheel = at(0.0,0.348,0.0).pitch(-angle)
+    s.instance(r.tire,wheel.compose(axle(0.0)),black)
+    s.instance(r.lugs,wheel,rubber)
+    s.instance(r.brake,wheel.compose(axle(0.014)),alloy(0.122,0.135,0.15,0.54))
+    s.instance(r.bead,wheel.compose(axle(0.158)),rubber)
+    s.instance(r.side,wheel.compose(axle(0.162)),bloodshot.Material3D { albedo: vec(0.56,0.53,0.46) })
+    s.instance(r.side,wheel.compose(axle(0.16).scaled(0.91,1.0,0.91)),rubber)
+    s.instance(r.rim,wheel.compose(axle(0.0)),nickel)
+    s.instance(r.spokes,wheel,alloy(0.42,0.48,0.55,0.24))
+    s.instance(r.cuts,wheel,alloy(0.078,0.089,0.110,0.37))
+    s.instance(r.cap,wheel.compose(axle(0.12)),chrome)
+    s.instance(r.studs,wheel,nickel)
+
+    // Polished rolled lip in front of the much darker inner tube.
+    // Alternate body poses for the full-size offline movie. The contact
+    // points, camera and road stay fixed. Pitch around the front axle.
+    let tilt = (if pose>24 { pose-24 } else { 0u64 }).to_f32() * 0.00086
+    let body = at(0.0,0.348,-1.76).pitch(tilt).compose(at(0.0,-0.348,1.76))
+    let tip = body.compose(bloodshot.Transform3D.align_y(vec(t0.pipe_x,t0.pipe_y,t0.pipe_z),vec(-0.025,-0.05,1.0)))
+    s.instance(r.outlet,tip,nickel)
+    s.instance(r.bore,tip,black)
+    s.instance(r.band,tip.compose(at(0.0,-0.116,0.0)),chrome)
+    s.instance(r.tube,body.compose(at(-0.4,0.274,0.402).compose(axle(0.0))),black)
+    s.instance(r.plate,body.compose(at(-0.53,0.352,0.438).scaled(0.64,0.101,0.115)),black)
+    // Deep underside with a pair of diffuser strakes beyond the tip.
+    for i in 0..3 {
+        let x = -0.303-i.to_f32()*0.122
+        s.instance(r.plate,body.compose(at(x,0.268,0.494).pitch(-0.278).scaled(0.012,0.175,0.287)),alloy(0.058,0.068,0.087,0.32))
+    }
+    s.instance(r.band,tip.compose(at(0.0,-0.155,0.0)),alloy(0.31,0.32,0.37,0.12))
+
+    // A separate lighting plate records the bounce on the rolled lip,
+    // paint and ground. The translucent stream is integrated offline.
+    if pose == 24 {
+        s.point_light(r.card, bloodshot.PointLight3D {
+            position: vec(t0.pipe_x,t0.pipe_y,t0.pipe_z+0.018)
+            intensity: vec(0.005,0.045,0.18), softening2: 0.0012, radius: 0.032
+        })
+        s.point_light(r.card, bloodshot.PointLight3D {
+            position: vec(t0.pipe_x,t0.pipe_y-0.012,t0.pipe_z+0.18)
+            intensity: vec(0.72,0.182,0.029), softening2: 0.005, radius: 0.063
+        })
+    }
+
+    // Ruby light guides flow into the flare around the wheel opening.
+    s.instance(r.bumper,body,paint)
+    s.instance(r.recess,body,black)
+    s.instance(r.lensbox,body,alloy(0.34,0.005,0.004,0.19))
+    s.instance(r.ribbon,body,bloodshot.Material3D {
+        albedo: vec(0.0,0.0,0.0), emission: vec(4.1,0.022,0.001)
+    })
+    s.instance(r.bar,body,bloodshot.Material3D {
+        albedo: vec(0.0,0.0,0.0), emission: vec(1.88,0.003,0.001)
+    })
+    s.instance(r.fin,body,alloy(0.051,0.058,0.074,0.239))
+    s.instance(r.edge,body,chrome)
+    s.instance(r.arch,body,black)
+    s.instance(r.liner,body,black)
+    s.instance(r.badge,body,bloodshot.Material3D {
+        albedo: vec(0.68,0.72,0.75), metallic: 0.58, roughness: 0.254
+    })
+    s.instance(r.stripes,body,bloodshot.Material3D {
+        albedo: vec(0.96,0.042,0.009), metallic: 0.29, roughness: 0.321
+    })
+    s.instance(r.lamps,body,bloodshot.Material3D {
+        albedo: vec(0.0,0.0,0.0), emission: vec(6.7,0.136,0.01)
+    })
+    s.instance(r.brow,body,paint)
+    s.instance(r.front,body,black)
+    s.instance(r.lip,body,paint)
+    s.instance(r.mesh,body,alloy(0.087,0.094,0.102,0.35))
+    s.instance(r.plate,body.compose(at(-0.536,0.33,-0.08).scaled(0.683,0.33,1.16)),black)
+    s.instance(r.tube,body.compose(at(-0.503,0.195,0.114).compose(axle(0.0))),black)
+    s.instance(r.tube,body.compose(at(-0.535,0.31,0.047).compose(axle(0.0))),nickel)
+    s.instance(r.tire,at(-1.4,0.332,0.0).compose(axle(0.0)),rubber)
+    s.instance(r.tire,at(0.0,0.333,-1.76).compose(axle(0.0)),rubber)
+    s.instance(r.plate,body.compose(at(-0.82,0.465,-0.725).scaled(1.49,0.36,1.85)),black)
+    s.instance(r.plate,body.compose(at(-0.618,0.916,-0.184).scaled(1.55,0.34,1.15)),black)
+    s.instance(r.plate,body.compose(at(-0.348,0.475,-0.981).scaled(0.944,0.519,1.122)),black)
+    s.instance(r.door,body,paint)
+    s.instance(r.plate,body.compose(at(-0.47,0.23,-0.938).scaled(1.33,0.029,1.04)),chrome)
+    let floor = if dyno { -0.22f32 } else { -0.05f32 }
+    if dyno { rollers(r,mut s,angle) }
+    s.instance(r.plate,at(0.0,floor,0.0).scaled(14.0,0.1,14.0),
+        bloodshot.Material3D { albedo: vec(0.047,0.047,0.053), roughness: 0.74,
+            weather: bloodshot.Weathering { mottle: 0.94, micro_bump: 0.175, roughness_breakup: 0.72, scale: 156.0 } })
+
+    // Dark wall beyond the sill, set back from the reflections on the lip.
+    s.instance(r.plate,at(-1.4,0.33,-2.7).scaled(5.2,1.19,0.1),black)
+    let up = vec(0.0,1.0,0.0)
+    s.area_light(r.card,vec(-1.22,1.4,1.9),aim,up,1.62,0.94,vec(39.0,26.0,19.0))
+    s.area_light(r.card,vec(0.87,1.12,-0.4),aim,up,0.53,1.41,vec(10.0,19.0,34.0))
+    s.area_light(r.card,vec(0.81,0.16,1.8),aim,up,1.2,0.18,vec(8.0,10.0,14.0))
+    s.area_light(r.card,vec(1.73,0.934,0.369),vec(0.132,0.41,0.37),up,0.103,0.87,vec(9.7,3.8,1.5))
+}
+
+impl bloodshot.Painter for Rear {
+    fn draw(r: Rear, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("axle", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            shot(r,mut stage.scene3d,sample.frame)
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.08, bloom_threshold: 1.65, bloom_intensity: 0.032
+                bloom_radius_px: 9.0, vignette: 0.15
+            })
+        }
+    }
+}
+
+priv fn film(lens: Lens) -> bloodshot.Scene<Rear> fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let r = Rear {
+        lens,
+        tire: g.add(bloodshot.Mesh3D.lathe([
+            pt(0.172,-0.145),pt(0.26,-0.16),pt(0.3,-0.158),pt(0.32,-0.148)
+            pt(0.33,-0.12),pt(0.335,-0.04),pt(0.335,0.04),pt(0.33,0.12)
+            pt(0.32,0.148),pt(0.30,0.158),pt(0.263,0.163),pt(0.23,0.158)
+            pt(0.211,0.157),pt(0.192,0.148),pt(0.172,0.145),pt(0.172,-0.145)
+        ],96))
+        lugs: g.add(tread())
+        side: g.add(bloodshot.Mesh3D.ring(0.249,0.254,0.008,0.001,96))
+        brake: g.add(bloodshot.Mesh3D.cylinder(0.181,0.027,72,true))
+        bead: g.add(bloodshot.Mesh3D.ring(0.289,0.294,0.009,0.002,96))
+        rim: g.add(bloodshot.Mesh3D.lathe([
+            pt(0.17,-0.135),pt(0.2,-0.135),pt(0.2,0.145),pt(0.205,0.154)
+            pt(0.203,0.163),pt(0.193,0.164),pt(0.187,0.158),pt(0.181,0.136)
+            pt(0.17,0.127),pt(0.17,-0.135)
+        ],96))
+        spokes: g.add(star(false)), studs: g.add(star(true))
+        cap: g.add(bloodshot.Mesh3D.lathe([
+            pt(0.0,-0.056),pt(0.06,-0.056),pt(0.067,0.031),pt(0.061,0.035)
+            pt(0.035,0.036),pt(0.032,0.066),pt(0.023,0.07),pt(0.0,0.07)
+        ],48))
+        outlet: g.add(bloodshot.Mesh3D.lathe([
+            pt(0.081,-0.19),pt(0.091,-0.177),pt(0.094,-0.135),pt(0.094,-0.01)
+            pt(0.095,-0.005),pt(0.094,0.0),pt(0.091,0.003),pt(0.086,0.003)
+            pt(0.084,0.0),pt(0.084,-0.01)
+        ],80))
+        cuts: g.add(machined())
+        bore: g.add(bloodshot.Mesh3D.lathe([pt(0.084,-0.009),pt(0.084,-0.177),pt(0.0,-0.177)],80))
+        band: g.add(bloodshot.Mesh3D.ring(0.093,0.1,0.016,0.002,80))
+        tube: g.add(bloodshot.Mesh3D.cylinder(0.063,0.62,64,true))
+        bumper: g.add(surface(0,120,84))
+        recess: g.add(surface(1,112,24))
+        lensbox: g.add(surface(2,108,8))
+        ribbon: g.add(surface(3,108,3))
+        bar: g.add(surface(4,92,3))
+        fin: g.add(surface(5,108,8))
+        edge: g.add(surface(6,108,2))
+        door: g.add(surface(8,40,66))
+        arch: g.add(surface(7,4,72))
+        liner: g.add(surface(9,3,104))
+        badge: g.add(script())
+        stripes: g.add(slash())
+        lamps: g.add(diodes())
+        brow: g.add(surface(10,48,18))
+        front: g.add(surface(11,4,76))
+        lip: g.add(surface(12,132,26))
+        roller: g.add(drum())
+        bars: g.add(bars())
+        pin: g.add(bloodshot.Mesh3D.cylinder(0.009,0.018,6,true))
+        socket: g.add(bloodshot.Mesh3D.cylinder(0.045,0.015,48,true))
+        stripesafe: g.add(guard())
+        mesh: g.add(honeycomb())
+        plate: g.add(bloodshot.Mesh3D.slab(vec(1.0,1.0,1.0),0.013))
+        card: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Roll")
+    seq.seek(bloodshot.ms(1000))
+    bloodshot.Scene<Rear> {
+        title: "REV/88", duration_ns: bloodshot.ms(1000), rig: move r, geometry: move g
+        spec: bloodshot.CanvasSpec { width_px: bloodshot.EvenPx(640u32), height_px: bloodshot.EvenPx(440u32), ..bloodshot.CanvasSpec.hd1080p60() }
+        tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try {
+            let args = try { bloodshot.FilmParams.parse(std.os.args())? } catch { u => return cli.report(u) }
+            args.apply_cli_overrides()?
+            let lens = framing(mut args)?
+            let .Some(opts) = args.finish()? else { return 0u8 }
+            bloodshot.run_scene_cli(film(lens)?,opts)
+        } catch {
+            e => { std.sys.Stdio.eprintln("REV/88: ${e.detail}"); 1u8 }
+        }
+    }
+}

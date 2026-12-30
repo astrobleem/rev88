@@ -198,27 +198,16 @@ static void one_shot(int event,int pan,int trim)
     live|=1U<<ch;
 }
 
-/* Trackside mic at position 40. Sweep through center quickly on the
-   near straight and drift back on the far straight. */
-static int track_pan(const Motor *m)
-{
-    int d=m->position-40;
-    if (!m->oval || !m->mic) return 7;
-    if (d>128) d-=256;
-    if (d<-64 || d>64) return 7+(d<0 ? -128-d : 128-d)/16;
-    return 7+(d<-12 ? -4 : d>12 ? 4 : d/3);
-}
-
 void gus_play(const Motor *m)
 {
-    int pan,trim,p,boost,pulse,loss,cut,load,bark,pattern;
+    const int pan=7;
+    int trim,p,boost,pulse,loss,cut,load,bark,pattern;
     if (!port) return;
     if (!m->card || m->muted || m->state==OFF) {
         gus_quiet();
         return;
     }
-    pan=track_pan(m);
-    trim=m->level+(m->card==2 ? 3 : 0);
+    trim=m->card==2 ? 3 : 0;
     if (m->state==CRANK) {
         if (m->starter==28) {
             gus_quiet();
@@ -261,6 +250,6 @@ void gus_play(const Motor *m)
     sustain(6,128+p,trim+17-load*2+cut,pan);
     sustain(7,182+p,trim+19+bark-load*2+cut,pan+1);
     sustain(8,((boost+2)>>2)*2,trim+24-2*m->whine-(m->boost>>3)+cut/3,pan-1);
-    sustain(9,m->gear && !m->clutch ? track_hz(m,88+m->shaft/6+m->rpm/24)&~1 : 0,
+    sustain(9,m->gear && !m->clutch ? (88+m->wheel/6+m->rpm/24)&~1 : 0,
             trim+22-m->gear+cut/2,pan+2);
 }

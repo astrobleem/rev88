@@ -146,7 +146,6 @@ static void run(int slot)
     int i, audible=0, changes=0;
     factory_build(slot,&b);
     m->mix=2; /* Loading a DOS speaker-only build must not silence the PSG. */
-    m->oval=1;
     for (i=0;i<360;i++) {
         Packet before=last;
         int key=i<260 ? GAS : 0;

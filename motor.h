@@ -25,7 +25,11 @@
 #define ENGINES 3
 #define STOCK_KG 1400
 #define MAX_TIME 5999
+#define SIXTY_MPH 3284  /* gearbox RPM, rounded up from 3283.06176 */
 #define VEHICLE 2
+
+/* Zero identifies a pre-traction record in the garage file codec. */
+enum { LEGACY_GRIP, STREET, TRACTION };
 
 typedef struct {
     int mix;        /* 0 both, 1 PSG, 2 speaker */
@@ -35,11 +39,16 @@ typedef struct {
     int cylinders, torque, flywheel;  /* count, Nm, kg */
     int metric;      /* Display preference, independent of saved tunes */
     int card;        /* 0 native audio, 1 card alone, 2 layered */
-    int shaft;      /* roller RPM at gearbox output */
+    /* Both in gearbox output RPM. Only shaft measures road motion. */
+    int shaft, wheel;
+    int wheel_travel, wheel_phase;  /* Driven tire angle in 256 steps */
+    int grip, spin, tc;  /* TC setting, actual slip and active torque cut */
+    int squat, heave; /* Sprung body travel and rate, 32 units per display row */
+    int flame;      /* Remaining jet visibility in 60 Hz ticks */
+    int smoke;      /* Residual tire smoke, 0..240. Outside the save format. */
     int gear;       /* 0 = neutral, 1..6 */
     int mass, fraction;  /* kg, fractional shaft speed. Zero kg selects the bench. */
     int elapsed, finished, last, best;  /* 60 Hz ticks, -1 for void runs */
-    int oval, mic, lap, position, travel, pitch_scale, level;
     int throttle;   /* 0..16 */
     int brake, clutch, muted;   /* booleans */
     int shift, cut, pop;        /* frames remaining */
@@ -65,8 +74,10 @@ int motor_power(int rpm, int nm);
 int motor_pressure(const Motor *m, int rpm);
 void motor_tune(Motor *m, int key);
 int motor_speed(const Motor *m);
+int wheel_speed(const Motor *m);
+int motor_puff(const Motor *m);
+void motor_grip(Motor *m,int grip);
 int motor_pitch(const Motor *m);
-int track_hz(const Motor *m, int hz);
 void track_step(Motor *m, int before);
 void track_reset(Motor *m);
 void track_edit(Motor *m);
@@ -78,6 +89,7 @@ int demo_keys(unsigned t);
 int panel_open(int option);
 void panel_close(void);
 void panel_draw(const Motor *m);
+void pipe_draw(const Motor *m);
 void voice(const Motor *m);
 
 #endif

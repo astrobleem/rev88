@@ -77,6 +77,7 @@ static void surround(void)
     key(60, 21, " F2 ", "SAVE");
     key(60, 23, " F3 ", "LOAD");
     key(69, 21, " F4 ", "STOCK");
+    key(60, 22, " F7 ", "PIPE");
     key(69, 23, " ESC ", "QUIT");
     key(3,14," T ","STAGE");
     key(15,14," V ","CAR");
@@ -149,12 +150,12 @@ static int setting[5], output[4];
 
 /* Rewrite a whole numeric field on change so a throttle lift doesn't
  * leave extra digits from the previous pull on the display. */
-static void field(int x, int width, int n, int color)
+static void field(int x, int y, int width, int n, int color)
 {
     int i;
     for (i = width - 1; i >= 0; --i) {
         int c = (!n && i < width - 1) ? ' ' : '0' + n % 10;
-        CELL(x + i, 15) = INK(color) | c;
+        CELL(x + i, y) = INK(color) | c;
         n /= 10;
     }
 }
@@ -162,7 +163,7 @@ static void field(int x, int width, int n, int color)
 static void power(int i, int x, int value)
 {
     if (output[i] == value) return;
-    field(x, 4, value, (i & 1) ? GOLD : WHITE);
+    field(x, 15, 4, value, (i & 1) ? GOLD : WHITE);
     output[i] = value;
 }
 
@@ -174,12 +175,12 @@ static void dyno(const Motor *m)
         last_induction = m->induction;
     }
     if (last_boost != m->boost) {
-        field(29, 2, m->boost / 2, WHITE);
+        field(29, 15, 2, m->boost / 2, WHITE);
         CELL(32, 15) = INK(WHITE) | ((m->boost & 1) ? '5' : '0');
         last_boost = m->boost;
     }
     if (last_psi != m->psi) {
-        field(34, 2, m->psi, GOLD);
+        field(34, 15, 2, m->psi, GOLD);
         last_psi = m->psi;
     }
     power(0, 44, m->hp);
@@ -226,42 +227,35 @@ static void times(const Motor *m)
 {
     static int run=-2, last=-1, best=-1, done=-1;
     char s[6];
-    if (run!=m->elapsed || done!=m->finished) {
+    if (last_page<0 || run!=m->elapsed || done!=m->finished) {
         done=m->finished;
         track_time(run=m->elapsed,s);
         label(36,14,done ? 10 : WHITE,run<0 ? "RETRY" : s);
     }
-    if (last!=m->last) {
+    if (last_page<0 || last!=m->last) {
         track_time(last=m->last,s);
         label(51,14,WHITE,s);
     }
-    if (best!=m->best) {
+    if (last_page<0 || best!=m->best) {
         track_time(best=m->best,s);
         label(66,14,GOLD,s);
     }
 }
 
-/* A one-cell car on a CP437 stadium. Keep the rest of the track static. */
-static void vehicle(const Motor *m, int redraw)
+/* Both speed fields use the selected units. Reuse the road speed when
+   the tires have grip to avoid a second long division on the 8088. */
+static void vehicle(const Motor *m, int redraw, int speed)
 {
-    static int mass, oval, mic, lap, oldx, oldy;
-    static unsigned under;
-    int x,y,n,side;
+    static int mass, grip, road, tire, metric;
+    int wheel=m->wheel==m->shaft ? speed : wheel_speed(m);
     if (redraw) {
         label(3,18,AQUA,"WEIGHT");
         key(3,19,"1","-");
         key(25,19,"2","+");
-        rule(44,17,30,3);
-        rule(44,20,30,3);
-        for (y=18;y<=19;y++) CELL(43,y)=CELL(74,y)=INK(3)|179;
-        CELL(43,17)=INK(AQUA)|218;
-        CELL(43,20)=INK(AQUA)|192;
-        CELL(74,17)=INK(AQUA)|191;
-        CELL(74,20)=INK(AQUA)|217;
-        key(47,18," A ","OVAL");
-        key(61,18," K ","MIC");
-        label(31,18,7,"LAP");
-        oldx=-1;
+        label(32,18,AQUA,"TRACTION");
+        key(32,19," G ","TC");
+        label(48,18,AQUA,"ROAD SPEED");
+        label(65,18,AQUA,"TIRE SPEED");
     }
     if (redraw || mass!=m->mass) {
         char value[8]="0000 KG";
@@ -273,48 +267,27 @@ static void vehicle(const Motor *m, int redraw)
         rule(7,19,17,3);
         CELL(7+(mass ? (mass/100-4)*16/26 : 0),19)=INK(GOLD)|219;
     }
-    if (redraw || oval!=m->oval || mic!=m->mic) {
-        oval=m->oval;
-        mic=m->mic;
-        label(56,18,oval ? 10 : 7,oval ? "ON " : "OFF");
-        label(69,18,mic ? GOLD : 7,mic ? "ON " : "OFF");
+    if (redraw || grip!=m->grip) {
+        grip=m->grip;
+        label(39,19,grip==TRACTION ? 10 : GOLD,grip==TRACTION ? "ON " : "OFF");
     }
-    if (redraw || lap!=m->lap) {
-        lap=m->lap;
-        n=lap;
-        for (x=36;x>=34;x--) {
-            CELL(x,19)=INK(WHITE)|(n ? '0'+n%10 : ' ');
-            n/=10;
-        }
+    if (redraw || metric!=m->metric) {
+        metric=m->metric;
+        label(52,19,7,metric ? "KM/H" : "MPH ");
+        label(69,19,7,metric ? "KM/H" : "MPH ");
     }
-    side=m->position>=128;
-    n=m->position&127;
-    if (n<80) {
-        x=47+n*24/80;
-        y=20;
-    } else {
-        int step=(n-80)*10/48;
-        x=step<4 ? 71+step : step>=6 ? 80-step : 74;
-        y=step<4 ? 20 : step>=6 ? 17 : 23-step;
-    }
-    if (side) { x=117-x; y=37-y; }
-    if (oldx!=x || oldy!=y) {
-        if (oldx>=0) CELL(oldx,oldy)=under;
-        oldx=x;
-        oldy=y;
-        under=CELL(x,y);
-        CELL(x,y)=INK(GOLD)|219;
-    }
+    if (redraw || road!=speed) field(48,19,3,road=speed,WHITE);
+    if (redraw || tire!=wheel) field(65,19,3,tire=wheel,GOLD);
 }
 
-static void controls(const Motor *m)
+static void controls(const Motor *m, int speed)
 {
     int redraw=last_page!=m->page;
     times(m);
     if (redraw) {
         int y;
         if (last_page==VEHICLE || m->page==VEHICLE) {
-            for (y=17;y<=20;y++) {
+            for (y=18;y<=19;y++) {
                 int x;
                 for (x=3;x<77;x++) CELL(x,y)=INK(7)|32;
             }
@@ -326,7 +299,7 @@ static void controls(const Motor *m)
         label(48,1,m->page==VEHICLE ? AQUA : GREY,"CAR");
         last_page = m->page;
     }
-    if (m->page==VEHICLE) vehicle(m,redraw);
+    if (m->page==VEHICLE) vehicle(m,redraw,speed);
     else if (m->page) {
         fader(5, m->firing);
         fader(6, m->exhaust);
@@ -368,13 +341,33 @@ static void tach(int limit, int level)
     last_level = level;
 }
 
+static int at_pipe;
+
+static void clear_screen(void)
+{
+    int i;
+    for (i=0; i<80*25; ++i) VIDEO[i]=INK(7)|32;
+}
+
+/* Rebuild the dash from the live motor instead of keeping a screen copy. */
+static void dashboard(void)
+{
+    at_pipe=0;
+    last_engine = last_gas = last_lamps = last_cut = -1;
+    memset(digits, 0, sizeof(digits));
+    last_page = last_limit = last_induction = last_boost = last_psi = -1;
+    memset(output, 0xff, sizeof(output));
+    surround();
+}
+
 void panel_draw(const Motor *m)
 {
     static const char *const names[] = { "PUSHROD ", "INLINE  ", "TWIN CAM" };
     static const char *const lamps[] = { "  OFF    ", "  CRANK  ", "  RUN    ",
-                                         "  SHIFT  ", "  LIMIT  " };
-    static const int lamp_ink[] = {0x70, 0x60, 0x20, 0x30, 0x4f};
-    int i, status = m->limiting ? 4 : m->shift ? 3 : m->state;
+                                         "  SHIFT  ", "  LIMIT  ", "  SPIN   ", " TC CUT  " };
+    static const int lamp_ink[] = {0x70, 0x60, 0x20, 0x30, 0x4f, 0x60, 0x4f};
+    int i, status = m->tc ? 6 : m->spin ? 5 : m->limiting ? 4 :
+                    m->shift ? 3 : m->state;
     static int velocity = -1, metric = -1;
     int speed = motor_speed(m);
     int flags = status | (m->brake << 3) | (m->clutch << 4) | (m->muted << 5)
@@ -382,22 +375,22 @@ void panel_draw(const Motor *m)
     static int audio=-1;
     int route=m->muted ? 3 : m->card;
     int color = m->rpm >= m->redline - 250 ? RED : AQUA;
+    if (at_pipe) {
+        clear_screen();
+        dashboard();
+        velocity=audio=-1;
+    }
     if (velocity != speed || metric != m->metric) {
-        int i;
         velocity = speed;
         metric = m->metric;
         label(15,7,AQUA,metric ? "     KM/H " : "     MPH  ");
-        for (i=18;i>=16;--i) {
-            CELL(i,7)=INK(GOLD) | ('0'+speed%10);
-            speed/=10;
-            if (!speed) break;
-        }
+        field(16,7,3,speed,GOLD);
     }
     if (m->engine != last_engine) {
         label(21, 1, GOLD, names[m->engine]);
         last_engine = m->engine;
     }
-    controls(m);
+    controls(m,speed);
     dyno(m);
     tach((m->redline + 62) / 125, m->rpm / 125);
     digit(0, m->gear ? m->gear : 10, GOLD);
@@ -435,6 +428,265 @@ void panel_draw(const Motor *m)
         label(57, 16, m->hold ? GOLD : 7, m->hold ? "HOLD ON " : "HOLD OFF");
         label(69, 16, m->pops ? GOLD : 7, m->pops ? "POPS ON " : "POPS OFF");
         last_lamps = flags;
+    }
+}
+
+static void span(int x,int y,int n,int color,int block)
+{
+    unsigned __far *p=&CELL(x,y);
+    while (n--) *p++=INK(color)|block;
+}
+
+/* Rear shoulder of the tire. The compressed rows wrap around the top
+   and bottom. Clip against the pipe, which is closer to the camera. */
+static void tread(int phase,int drop,int dyno)
+{
+    static const char lug[][21]={
+        "#### ### __ ### ####",
+        "###  _## ## ##_  ###",
+        "___  ### ^^ ###  ___",
+        "###  ### __ ###  ###",
+        "#### ^## ## ##^ ####",
+        "^^^^ ___ ^^ ___ ^^^^"
+    };
+    static const unsigned char arc[]={0,0,0,1,1,2,3,5,7,10};
+    static const unsigned char step[]={0,1,2,3,4,5,6,8,10,13};
+    static unsigned pattern[6][20];
+    int x,y,h,left,clip,row;
+    if (!pattern[0][0]) {
+        for (y=0; y<6; ++y)
+            for (x=0; x<20; ++x) {
+                int c=lug[y][x];
+                pattern[y][x]=INK(GREY)|(c=='#' ? 219 : c=='_' ? 220 :
+                                         c=='^' ? 223 : 32);
+            }
+    }
+    for (y=2; y<=(dyno ? 17 : 20); ++y) {
+        h=y>11 ? y-11 : 11-y;
+        left=32+arc[h];
+        clip=y<=11+drop ? 43-left : 0;
+        row=(phase+18+(y<11 ? -step[h] : step[h]))%6;
+        _fmemcpy(&CELL(left+clip,y),pattern[row]+clip,2*(20-clip));
+    }
+}
+
+/* Compressed sidewall and a deep, polished rim seen past the tread. */
+static void wheel_face(void)
+{
+    static const int side[]={12,12,12,11,11,10,9,7,5,2};
+    static const int rim[]={7,7,7,6,6,5,3};
+    int y,h,r;
+    for (y=2; y<=20; ++y) {
+        h=y>11 ? y-11 : 11-y;
+        r=side[h];
+        span(64-r,y,2*r+1,GREY,177);
+        span(65-r,y,2*r-1,GREY,176);
+        if (h>6) continue;
+        r=rim[h];
+        span(66-r,y,2*r+1,y<12 ? WHITE : 7,219);
+        if (h==6) continue;
+        span(68-r,y,2*r-2,GREY,219);
+        if (h==5) continue;
+        span(70-r,y,2*r-5,7,219);
+    }
+    for (y=10; y<=12; ++y) {
+        span(65,y,5,y==10 ? WHITE : 7,219);
+        CELL(69,y)=INK(GREY)|219;
+    }
+    CELL(67,11)=INK(0x70)|9;
+}
+
+/* A marked nut makes rotation visible even when the tread aliases. */
+static void lugs(int phase,int clear)
+{
+    static const signed char arc[]={
+        4,4,3,3,2,1,0,-1,-2,-3,-3,-4,-4,-4,-3,-3,-2,-1,
+        0,1,2,3,3,4,4,4,3,3,2,1
+    };
+    int i;
+    for (i=0; i<8; ++i) {
+        int x=67+arc[phase+6],y=11-arc[phase];
+        CELL(x,y)=clear ? INK(7)|219 : INK(i ? 0x70 : 0x74)|9;
+        phase+=3;
+        if (phase>=24) phase-=24;
+    }
+}
+
+/* The flared tip overlaps the near tread. Two nested ellipses leave
+   the bore dark with a narrow highlight on the rolled steel lip. */
+static void exhaust_tip(int drop)
+{
+    static const int lip[]={3,6,7,8,8,8,7,6,3};
+    int x,y,r;
+    for (x=22; x<43; ++x) {
+        int top=7-(x-22)/8;
+        for (y=top; y<=11; ++y)
+            CELL(x,y+drop)=INK(y==top ? WHITE : y<=8 ? 7 : GREY)|219;
+        if (x<32) CELL(x,12+drop)=INK(GREY)|219;
+    }
+    for (y=0; y<9; ++y) {
+        r=lip[y];
+        span(22-r,y+7+drop,2*r+1,y<5 ? WHITE : 7,219);
+        if (y && y<8) {
+            span(23-r,y+7+drop,2*r-1,GREY,219);
+            span(25-r,y+7+drop,2*r-4,7,32);
+        }
+    }
+}
+
+/* Cache just the small patch under the flame. Restore the lip on the
+   first quiet frame. Phases 8..15 belong to the idle exhaust. */
+static void flare(int phase,int fresh,int drop)
+{
+    static const int lengths[]={8,16,10,19,13,21,11,15};
+    static unsigned under[7][24];
+    int x,y,n,base;
+    for (y=0; y<7; ++y) {
+        unsigned __far *p=&CELL(0,9+y+drop);
+        if (fresh) _fmemcpy(under[y],p,sizeof(under[y]));
+        else _fmemcpy(p,under[y],sizeof(under[y]));
+        if (phase<0) continue;
+        if (phase>=8) {
+            int t;
+            for (t=phase-8;t<22;t+=8) {
+                int center=22-t,h=y-3+(t*t>>7);
+                int size=2+(t>>2)-2*(h<0 ? -h : h);
+                for (x=center-size;x<=center+size;x++)
+                    if (x>=0 && x<24 && ((x+y+t)&3))
+                        p[x]=INK(t>12 ? GREY : 7)|(t<7 ? 177 : 176);
+            }
+            continue;
+        }
+        base=23-(y<5 ? 0 : (y-4)*5);
+        n=lengths[(phase+y)&7];
+        if (y==3 || y==4) n=16+(n&7);
+        else if (!y || y==6) n/=3;
+        for (x=0; x<n && x<=base; ++x) {
+            int c=x*3>=n*2 || !y || y==6 ? RED : y==1 || y==5 || x*3>n ? GOLD : WHITE;
+            if (x<4 && y>=1 && y<=4) c=x<2 ? 9 : AQUA;
+            p[base-x]=INK(c)|(x+2>=n ? 177 : y==0 ? 220 : y==6 ? 223 : 219);
+        }
+    }
+}
+
+/* Save only the rows reached by a billow. At full slip, overlapping
+   patches of shade characters roll away from the contact point. */
+static void tire_smoke(int density,unsigned phase)
+{
+    static unsigned clean[6][80];
+    static const unsigned char roll[16]={0,1,3,4,5,5,4,3,1,1,2,3,3,2,1,0};
+    int x,y;
+    for (y=0;y<6;y++) {
+        unsigned __far *p=&CELL(0,y+16);
+        if (!density) {
+            _fmemcpy(p,clean[y],160);
+            continue;
+        }
+        _fmemcpy(clean[y],p,160);
+        for (x=0;x<80;x++) {
+            int radius=(x<54 ? 54-x : 2*(x-54));
+            int v=density-13-(radius>>2)+roll[((x>>1)+phase+y)&15]
+                  +roll[((x>>2)+phase)&15]+(y<5 ? y*2 : 4);
+            if (v>0) p[x]=INK(v<4 ? GREY : v>15 ? WHITE : 7)|(176+(v>6)+(v>11));
+        }
+    }
+}
+
+static void rollers(int angle)
+{
+    int i;
+    for (i=0;i<4;i++) {
+        int band=(angle+i)&3;
+        span(28,i+18,31,band==0 ? WHITE : band==2 ? GREY : 7,219);
+        CELL(28,i+18)=CELL(58,i+18)=INK(GOLD)|219;
+    }
+}
+
+static void pipe_frame(int drop,int dyno)
+{
+    int x,y;
+    clear_screen();
+    for (x=0;x<80;x++) {
+        CELL(x,0)=INK(RED)|219;
+        CELL(x,1)=INK(4)|219;
+        if (x<43) {
+            int line=x<17 ? 3 : x<22 ? 2 : x<36 ? 1 : 2;
+            int end=x<17 ? 5 : x<34 ? 4 : 5;
+            int h=end+drop;
+            for (y=1;y<=h;y++) CELL(x,y)=INK(4)|219;
+            if (x<36) {
+                CELL(x,line+drop)=INK(0x4c)|220;
+                for (y=line+1+drop;y<h;y++) CELL(x,y)=INK(GREY)|176;
+            }
+            CELL(x,h)=INK(0x47)|220;
+            CELL(x,h+1)=INK(GREY)|223;
+        }
+        if (x<34 || x>73) CELL(x,20)=INK(GREY)|176;
+    }
+    label(24,2+drop,RED,"//");
+    label(26,2+drop,WHITE,"88");
+    wheel_face();
+    exhaust_tip(drop);
+    if (dyno) {
+        span(3,19,25,WHITE,220);
+        label(3,20,0x60," // // // // // // // // ");
+        span(3,21,25,1,219);
+        for (y=18;y<22;y++) {
+            span(59,y,6,7,219);
+            span(65,y,14,y==18 ? 9 : 1,219);
+        }
+        span(60,19,4,GREY,219);
+        span(60,20,4,1,219);
+    }
+    rule(3,22,74,3);
+    label(3,23,7,"GEAR");
+    label(21,23,7,"RPM");
+    key(65,23," F7 ","BACK");
+}
+
+void pipe_draw(const Motor *m)
+{
+    static int rotation,nuts,fire,gear,rpm,speed,metric,light;
+    static int drop,dyno,haze,roller;
+    int fresh=!at_pipe || dyno!=(m->mass==0);
+    int state=!m->mass ? 4 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
+    int phase=(m->wheel_phase*21)>>6;
+    int angle=(m->wheel_phase*3)>>5;
+    int puff=motor_puff(m);
+    int jet=m->flame ? (int)((m->ticks>>1)&7) : puff>=0 ? 8+puff : -1;
+    int road=motor_speed(m);
+    int squat=m->mass && m->squat>=(drop ? 48 : 76);
+    if (fresh || squat!=drop) {
+        fresh=at_pipe=1;
+        pipe_frame(drop=squat,dyno=!m->mass);
+    } else if (haze) tire_smoke(0,0);
+    if (fresh || (m->wheel && rotation!=phase)) tread(rotation=phase,drop,dyno);
+    if (fresh || (m->wheel && nuts!=angle)) {
+        if (!fresh) lugs(nuts,1);
+        lugs(nuts=angle,0);
+    }
+    if (fresh || jet!=fire) flare(fire=jet,fresh,drop);
+    haze=dyno ? 0 : m->smoke>>4;
+    if (haze) tire_smoke(haze,m->ticks>>2);
+    if (dyno) {
+        int bar=m->wheel_phase*9/16;
+        if (fresh || roller!=bar) rollers(roller=bar);
+    }
+    if (fresh || light!=state) {
+        static const char *const tags[]={"      "," SPIN ","TC CUT","TC ON "," DYNO "};
+        light=state;
+        label(49,23,state==1 ? GOLD : AQUA,tags[state]);
+    }
+    if (fresh || gear!=m->gear) {
+        gear=m->gear;
+        CELL(8,23)=INK(GOLD)|(gear ? '0'+gear : 'N');
+    }
+    if (fresh || rpm!=m->rpm)
+        field(16,23,4,rpm=m->rpm,m->rpm>=m->redline-250 ? RED : AQUA);
+    if (fresh || speed!=road) field(31,23,3,speed=road,WHITE);
+    if (fresh || metric!=m->metric) {
+        metric=m->metric;
+        label(35,23,7,metric ? "KM/H" : "MPH ");
     }
 }
 
@@ -485,11 +737,7 @@ int panel_open(int twin)
     r.x.cx = 0x2000;
     int86(0x10, &r, &r);
     speaker_stop();
-    last_engine = last_gas = last_lamps = last_cut = -1;
-    memset(digits, 0, sizeof(digits));
-    last_page = last_limit = last_induction = last_boost = last_psi = -1;
-    memset(output, 0xff, sizeof(output));
-    surround();
+    dashboard();
     return 1;
 }
 

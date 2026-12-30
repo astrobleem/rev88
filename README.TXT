@@ -125,10 +125,6 @@ A GUS at 220h also uses 320h, often an XT disk controller.
 The driver uses programmed I/O without audio DMA or IRQ.
 Missing settings or a failed RAM check select native sound.
 
-On CMS or GUS, use stereo headphones. Press A for Oval,
-T to stage, F to launch and E to shift. K switches between
-on-board sound and the flyby at the trackside microphone.
-
 HEAR THE DIFFERENCE
 -------------------
 F4, 4 loads the Blown Big Block. Use Tab to find SOUND.
@@ -154,13 +150,13 @@ TRY THIS
 
 TRY A TIMED RUN
 ---------------
-1. Press F4 then 4 for the Blown Big Block. Press V for CAR.
+1. Press F4 then 3 for the Twin Cam Four. Press V for CAR.
 2. T stages at idle in first gear. Tap F for full throttle.
    The clock starts with movement and freezes at 60 MPH.
-   Tap E near redline if your engine needs another gear.
+   At 1400 kg the Twin Cam takes 9.43 s in first gear.
 3. Press T again. Your last result moves to LAST. Press 1
    four times to take the car from 1400 kg to 1000 kg.
-   Tap F and compare. Try 2 to add the weight back.
+   Tap F and compare. Expect 6.68 s. Key 2 adds weight.
 4. Use F2 to save your build with its BEST time. Saving is
    manual. Use F3 to bring the tune and its record back.
 
@@ -170,27 +166,47 @@ even with KM/H selected. Times use 60 Hz ticks rounded to
 hundredths. No time is recorded for a neutral blip. A full
 stop rearms the clock. T also clears any throttle latch.
 
-BEST follows your tune. Changing performance settings or
-mass clears BEST, keeps the last finish for comparison and
-voids a moving attempt. RETRY also appears after 99.98 s.
-Press T or come to a full stop. Sound, mic and display
-changes leave records alone.
+Changing weight, traction control or engine performance
+clears BEST and voids a moving attempt. LAST keeps your
+previous finish. RETRY also appears after 99.98 s. Press T
+or come to a full stop. Changing sound, units or the F7
+cutaway leaves the clock alone.
 
-OVAL AND TRACKSIDE MIC
-----------------------
-A       Toggle the 384 m oval and show CAR.
-K       Switch the trackside microphone on or off.
-V       Switch between CAR and ENGINE.
+WHEELSPIN AND TRACTION CONTROL
+------------------------------
+V       Switch between CAR and ENGINE. CAR shows road and
+        tire speed. TIRES exceeds ROAD when the tire slips.
 1 / 2   On CAR, remove / add 100 kg. Range 500-3000 kg.
-        One step below 500 selects the old DYNO roller.
-T       Stage a new run and return to the start line.
+        One step below 500 selects the unloaded DYNO roller.
+G       Toggle traction control from anywhere on the bench.
+        Factory builds start with TC off. TC limits torque
+        to keep the tires gripping.
+F7      Toggle the low rear three-quarter cutaway. Watch
+        the tire mark, suspension and exhaust. The graphics
+        dashboards use pre-rendered frames. REVPC animates
+        the same action in text. F7 returns to the bench.
 
-Try F4 then 4, press L for a smooth limit, then A, T and F.
-Shift up to fourth. The car circles at your current speed.
-Listen to the pitch rise on approach and drop as it passes
-the mic halfway down the front straight. K brings the sound
-back on board without stopping the lap. M mutes everything.
-The mic is a listening effect. It uses no recording input.
+Load the Blown Big Block with F4 then 4. Press T to stage.
+At rest, hold S and add W. The front brakes hold the car
+still while the tire spins. Release S and keep holding W to
+launch. Only road motion starts the clock. Use W for this
+test because S cancels the F throttle latch.
+
+Press G to turn TC on and repeat. Then try the Sunday Single.
+A weak engine may keep its grip even with TC off.
+
+A little vapor leaves the pipe at idle. The limiter and
+exhaust pops can light it up even in neutral. Under load,
+the rear settles. Sustained wheelspin above about 8 MPH of
+slip makes smoke at the contact patch. It clears as you
+regain grip. Wheel animation slows for visibility at speed.
+Use the TIRES reading on CAR to measure it.
+
+For a clean dyno pull, go to CAR with V and tap 1 until
+DYNO appears. Press T, F7 and hold W. The tire turns the
+drum. The speed is the roller equivalent. You can see the
+exhaust and the drum without a cloud of tire smoke.
+Return with F7 and press 2 on CAR to add vehicle weight.
 
 YOUR GARAGE
 -----------
@@ -211,10 +227,10 @@ new name, Backspace to edit or Enter to keep the old name.
 Press Y to confirm replacement. N or Esc cancels.
 
 The bench pauses in these menus. Loading starts in neutral
-with the throttle off. The engine, weight, best time, boost,
-limiter, pops and Tandy P mix come back. Units, card output,
-mic, Oval, mute and /TWIN stay local. Factory builds keep
-your P mix and start at 1400 kg with no record.
+with the throttle off. The engine, weight, TC setting,
+best time, boost, limiter, pops and Tandy P mix come back.
+Units, card output, mute and /TWIN stay local. Factory builds
+keep your P mix and start at 1400 kg with no record.
 
 FACTORY BUILDS
 --------------
@@ -238,9 +254,13 @@ files REV88-1.ENG through REV88-8.ENG on the current drive
 in the current directory. To share a build, copy its file to
 a free slot on the other disk. Change the digit in the
 filename if needed. The PC versions preserve
-Tandy mix settings. Older 41-byte builds load at 1400 kg.
-A custom weight or a best time uses a 44-byte save that
-needs this release. Keep copies for your older versions.
+Tandy mix settings.
+
+Version 1 and 2 builds still load. Older vehicle times appear
+as LAST when recalled. Set a new BEST on street tires. The
+DYNO roller keeps its old BEST. F2 writes a 44-byte version 3
+file with weight, TC setting and best time. Keep a copy if
+you also run an older release.
 
 Allow one free cluster for a temporary file when saving.
 Bad files are marked invalid and cannot be overwritten in
@@ -304,18 +324,17 @@ the bar above HOLD shows throttle. The right bar shows boost.
 
 HOW FAST?
 ---------
-Speed follows gearbox output. We assume a tire
-circumference of 2 meters and a 4.08 final drive. Neutral
-blips at rest read zero. During shifts and with the clutch
-in, the roller keeps spinning. Press S to slow it down.
+The speedometer follows road speed. The model assumes a
+2-meter tire circumference and a 4.08 final drive. Neutral
+blips at rest read zero. Speed carries through shifts and
+coasting. Press S to slow down.
 
-The torque curve, throttle, boost, gear ratio and vehicle
-weight determine how fast you accelerate. Vehicle mode adds
-rolling resistance and air drag. DYNO keeps the old load.
+Vehicle weight, tire grip, throttle, torque, boost and gear
+ratio determine acceleration. Vehicle mode adds rolling
+resistance and air drag. DYNO uses an unloaded roller.
 Cylinders change the sound and move the torque peak. A light
-flywheel helps the engine rev freely. Try F4 then 3 in
-neutral, then compare it with F4 then 4 under load. There
-is no tire grip limit. These times are for comparing tunes.
+flywheel helps the engine rev freely. These simulated times
+are for comparing tunes.
 
 Default engines are a pushrod eight, turbo inline six and
 twin-cam four. The base name stays put when you change

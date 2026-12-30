@@ -81,7 +81,7 @@ void fm_play(const Motor *m)
 {
     int p, pulse, lift, load, air, whine, rasp, bark, split;
     unsigned t=m->ticks;
-    trim=(m->card==2 ? 5 : 0)+m->level*3;
+    trim=m->card==2 ? 5 : 0;
     if (m->muted || m->state==OFF) {
         fm_silence();
         return;
@@ -115,19 +115,19 @@ void fm_play(const Motor *m)
     if (m->card!=2 || !(t&1)) {
         whine=compressor_hz(m);
         voice_hz(2,whine,48-3*m->whine-(m->boost>>2)+lift/3);
-        voice_hz(3,m->gear && !m->clutch ? track_hz(m,80+m->shaft/6+m->rpm/24) : 0,
+        voice_hz(3,m->gear && !m->clutch ? 80+m->wheel/6+m->rpm/24 : 0,
                  43-m->gear+lift/2);
     }
     air=0;
     rasp=63;
     if (m->pop) {
-        air=track_hz(m,54+14*m->pop*m->pop);
+        air=54+14*m->pop*m->pop;
         rasp=33-bark-4*m->pop;
     } else if (m->shift>=7) {
-        air=track_hz(m,65+(m->shift-7)*38);
+        air=65+(m->shift-7)*38;
         rasp=21+(8-m->shift)*8;
     } else if (m->induction==1 && m->bov && m->vent) {
-        air=track_hz(m,182+20*m->vent);
+        air=182+20*m->vent;
         rasp=23+3*valve_loss(m);
     } else if (m->throttle && !lift) {
         air=p+((int)(t&3)-1)*m->firing;

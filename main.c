@@ -12,7 +12,7 @@
 
 static Motor live;
 static volatile unsigned frame;
-static volatile int quit, request;
+static volatile int quit, request, pipe_view;
 static int demo, native_quiet;
 
 /* IRQ1 records short taps and suppresses typematic repeats. The Tandy
@@ -30,6 +30,8 @@ static int read_keys(void)
         memset(repeat, 0, sizeof(repeat));
         return 0;
     }
+    if (!demo && PRESS(0x41)) pipe_view^=1; /* F7 */
+    if (PRESS(0x0f) || PRESS(0x2f)) pipe_view=0;
     /* Skip the repeat loop on ordinary pulls. Scans 02h..0Dh cover
        1 through =, and 2Ch..2Dh cover Z and X. A new press always
        restarts its delay even if the previous release was skipped. */
@@ -40,6 +42,7 @@ static int read_keys(void)
             int scan = i < 12 ? i + 2 : 0x2c + i - 12;
             if (!HELD(scan)) repeat[i] = 0;
             else if (PRESS(scan) || !repeat[i]) {
+                pipe_view=0;
                 motor_tune(&live, i);
                 repeat[i] = PRESS(scan) ? 21 : 4;
             } else --repeat[i];
@@ -50,11 +53,7 @@ static int read_keys(void)
     if (PRESS(0x0f)) live.page=(live.page+1)%3; /* Tab */
     if (PRESS(0x2f)) live.page=live.page==VEHICLE ? 0 : VEHICLE; /* V */
     if (PRESS(0x14)) motor_stage(&live); /* T */
-    if (PRESS(0x1e)) {                    /* A */
-        live.oval ^= 1;
-        live.page=VEHICLE;
-    }
-    if (PRESS(0x25)) live.mic ^= 1;       /* K */
+    if (PRESS(0x22)) motor_grip(&live,live.grip==TRACTION ? STREET : TRACTION); /* G */
     if (PRESS(0x17)) motor_tune(&live,14); /* I */
     if (PRESS(0x21)) keys |= HOLD;
     if (PRESS(0x26)) keys |= HARD_SOFT;
@@ -111,7 +110,7 @@ int main(int argc, char **argv)
     unsigned last = 0, frames = 0;
     unsigned long late = 0;
     unsigned since = 0, port = 0;
-    int notice = 0;
+    int notice = 0, pipe;
     int ok, i, option = 0, sound = 0, active = 0, metric = 0;
     int test=0, muted=0, layer=0, mix=0;
     for (i=1; i<argc; ++i) {
@@ -212,9 +211,16 @@ int main(int argc, char **argv)
                 lttk_defer(1);
                 snapshot = live;
                 last = frame;
+                pipe = pipe_view;
                 lttk_defer(0);
-                motor_measure(&snapshot);
-                panel_draw(&snapshot);
+                if (pipe) {
+                    if (notice) garage_notice(NULL);
+                    notice=0;
+                    pipe_draw(&snapshot);
+                } else {
+                    motor_measure(&snapshot);
+                    panel_draw(&snapshot);
+                }
                 ++frames;
                 if (notice && (unsigned)(last-since) >= 120) {
                     garage_notice(NULL);
@@ -237,6 +243,11 @@ int main(int argc, char **argv)
         snapshot.muted = 1;
         voice(&snapshot);
         if (notice) garage_notice(NULL);
+        if (pipe_view) {
+            pipe_view=0;
+            motor_measure(&live);
+            panel_draw(&live);
+        }
         garage(&live, request);
         request = 0;
         since = frame;

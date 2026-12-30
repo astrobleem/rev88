@@ -207,13 +207,20 @@ void garage(Motor *m, int action)
             list(m,action);
         } else if (rc == BUILD_OK) {
             int muted = m->muted, mix = m->mix, metric = m->metric;
-            int card=m->card, oval=m->oval, mic=m->mic, page=m->page;
+            int card=m->card, page=m->page;
             *m = slots[i].motor;
             m->muted = muted;
             m->metric = metric;
             m->card = card;
-            m->oval = oval;
-            m->mic = mic;
+            /* Old 0-60 records used unlimited grip. Keep the old time
+               for comparison without making it the target on new tires. */
+            if (m->grip==LEGACY_GRIP) {
+                m->grip=STREET;
+                if (m->mass) {
+                    m->last=m->best;
+                    m->best=0;
+                }
+            }
             m->page = page;
             if (action == FACTORY) m->mix = mix;
             strcpy(notice,"LOADED  ");

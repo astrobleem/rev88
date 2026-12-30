@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <string.h>
 #include "front.h"
+#include "art.h"
 #include "display.h"
 #include "storage.h"
 #include "audio.h"
@@ -10,10 +11,11 @@
 static Motor live;
 static DWORD last;
 static unsigned fraction, notice;
-static int pressed, in_garage, paused, closing, ready;
+static int pipe_view, pressed, in_garage, paused, closing, ready;
 static unsigned char down[256];
 static int startup_metric, startup_muted;
 
+int window_camera(void) { return pipe_view; }
 const char *window_output(void) { return audio_name(); }
 
 static void reset_input(void)
@@ -48,11 +50,35 @@ int window_key(void)
     }
 }
 
+static int select_view(HWND w,int camera)
+{
+    if (camera==pipe_view) return 1;
+    if (!camera) display_leave_camera();
+    if (!art_select(camera)) {
+        if (!art_data) {
+            closing=1;
+            PostMessage(w,WM_CLOSE,0,0);
+        } else if (!pipe_view) {
+            garage_notice("F7 ART UNAVAILABLE");
+            notice=120;
+        } else window_mark(0,0,320,200);
+        return 0;
+    }
+    pipe_view=camera;
+    return 1;
+}
+
 static void show_garage(HWND w,int action)
 {
+    int was_camera=pipe_view;
+    if (!select_view(w,0)) return;
     in_garage=1;
     audio_silence();
     if (notice) garage_notice(NULL);
+    if (was_camera) {
+        motor_measure(&live);
+        panel_draw(&live);
+    }
     garage(&live,action);
     in_garage=0;
     if (closing) {
@@ -72,6 +98,10 @@ static void key_down(HWND w,unsigned key)
     if (key>255) return;
     first=!down[key];
     down[key]=1;
+    if ((key>='0' && key<='9') || key==VK_TAB || key=='V' || key=='Z' ||
+        key=='X' || key==0xbd || key==VK_SUBTRACT || key==0xbb || key==VK_ADD) {
+        if (!select_view(w,0)) return;
+    }
     if (key>='0' && key<='9') motor_tune(&live,key=='0' ? 9 : key-'1');
     else switch (key) {
     case 0xbd: case VK_SUBTRACT: motor_tune(&live,10); break;
@@ -93,8 +123,12 @@ static void key_down(HWND w,unsigned key)
         case VK_TAB: live.page=(live.page+1)%3; break;
         case 'V': live.page=live.page==VEHICLE ? 0 : VEHICLE; break;
         case 'T': motor_stage(&live); break;
-        case 'A': live.oval^=1; live.page=VEHICLE; break;
-        case 'K': live.mic^=1; break;
+        case VK_F7:
+            if (notice) garage_notice(NULL);
+            notice=0;
+            select_view(w,!pipe_view);
+            break;
+        case 'G': motor_grip(&live,live.grip==TRACTION ? STREET : TRACTION); break;
         case 'I': motor_tune(&live,14); break;
         case 'F': pressed|=HOLD; break;
         case 'L': pressed|=HARD_SOFT; break;
@@ -116,10 +150,12 @@ static void key_down(HWND w,unsigned key)
 /* Drawing can consume multiple host timer periods on 8088. Refresh only
    while a bounded tile of actual rendering has completed. Do not advance
    physics twice, replay missed frames, or extend the native watchdog. */
-void window_audio_progress(void)
+unsigned long window_audio_progress(void)
 {
+    DWORD now=GetTickCount();
     if (ready && !paused && !in_garage && !closing)
-        audio_update(&live,GetTickCount());
+        audio_update(&live,now);
+    return now;
 }
 
 static void advance(void)
@@ -141,8 +177,13 @@ static void advance(void)
         if (notice && !--notice) garage_notice(NULL);
     } while (fraction>=1000);
     audio_update(&live,now);
-    motor_measure(&live);
-    panel_draw(&live);
+    if (pipe_view) {
+        if (!display_pending()) pipe_draw(&live);
+    }
+    else {
+        motor_measure(&live);
+        panel_draw(&live);
+    }
     window_flush();
 }
 
@@ -208,6 +249,7 @@ LONG FAR PASCAL __export WndProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
         KillTimer(w,1);
         audio_close();
         display_close();
+        art_close();
         if (startup_metric!=live.metric || startup_muted!=live.muted)
             prefs_write(live.metric,live.muted);
         PostQuitMessage(0);
@@ -230,10 +272,12 @@ int PASCAL WinMain(HINSTANCE instance,HINSTANCE previous,LPSTR cmd,int show)
     wc.hbrBackground=GetStockObject(BLACK_BRUSH);
     wc.lpszClassName="REV88";
     if (!RegisterClass(&wc)) return 2;
+    if (!art_select(0)) return 4;
     w=CreateWindow("REV88","REV/88",WS_POPUP,0,0,width,height,NULL,NULL,instance,NULL);
-    if (!w) return 3;
+    if (!w) { art_close(); return 3; }
     ShowWindow(w,show);
     while (GetMessage(&msg,NULL,0,0)) DispatchMessage(&msg);
     audio_close(); /* Also cover WM_QUIT without WM_DESTROY. */
+    art_close();
     return (int)msg.wParam;
 }

@@ -8,7 +8,7 @@ out = root / "build"
 out.mkdir(exist_ok=True)
 base = ["main", "motor", "timbre", "track", "fm", "blaster", "sb", "cards", "duo", "gus", "gusconf", "builds", "factory", "garage", "dyno", "speaker", "libtandy/src/lt_keys",
         "libtandy/adapters/lt_keys_dos", "libtandy/adapters/lt_tick_dos"]
-tandy = ["tandy", "synth", "libtandy/src/lt_chip", "libtandy/src/lt_gfx",
+tandy = ["tandy", "pipe", "synth", "libtandy/src/lt_chip", "libtandy/src/lt_gfx",
          "libtandy/adapters/lt_dos", "libtandy/adapters/lt_dos_app",
          "libtandy/adapters/lt_dos_app_dos"]
 
@@ -26,6 +26,6 @@ if __name__ == "__main__":
     build("REVPC.EXE", ["pc"], ["-dPC_ONLY"])
     subprocess.run([sys.executable, "tools/dash.py"], cwd=root, check=True)
     build("REV.EXE", tandy, [])
-    build("REVGA.EXE", ["tandy", "pcgfx", "adapter", "libtandy/src/lt_gfx",
+    build("REVGA.EXE", ["tandy", "pipe", "pcgfx", "adapter", "libtandy/src/lt_gfx",
           "libtandy/adapters/lt_dos", "libtandy/adapters/lt_dos_app_dos"],
           ["-dPC_ONLY", "-dPC_GRAPHICS"])
