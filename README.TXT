@@ -1,7 +1,44 @@
 REV/88                         DOS ENGINE BENCH
 ------------------------------------------------------------
 
-Copy the EXE for your machine. Each one stands alone.
+Keep all four EXEs together. At a DOS color text prompt,
+type REV88 to pick your video and sound before starting.
+First run selects color text and PC speaker.
+
+HARDWARE SETUP
+--------------
+Tab or Left/Right   Switch video and sound columns.
+Up/Down or W/S      Select a mode or sound output.
+U                   Choose MPH or KM/H at startup.
+P                   Cycle Tandy mixes, including Twin PSG.
+T                   Silent video test. Press a key or wait
+                    about six seconds to return to setup.
+Enter               Save your choices and start the bench.
+R                   Run once without changing the file.
+Esc                 Quit setup without saving.
+
+REV88 remembers your choices in REV88.CFG in the current
+DOS directory. It always shows the menu before switching
+modes. If the screen goes black during a test, wait for
+the menu to return and choose color text. The video card
+check cannot tell which modes your monitor accepts.
+
+Choose Tandy only on compatible hardware. Press Y to
+confirm. Twin PSG requires the second chip at 2C0h.
+Sound Blaster uses your DOS BLASTER settings, shown in
+the menu. A plus sign means both outputs play together.
+
+If the disk is full or write protected, use R. After a
+disk error, back up REV88.CFG, REV88.TMP and REV88.OLD
+before moving them aside. The .OLD file holds the last
+configuration during replacement. Your .ENG builds are
+separate. Changing settings on the bench leaves the
+startup choices alone.
+
+DIRECT START
+------------
+These commands skip the menu and ignore REV88.CFG.
+Each dashboard can also run on its own.
 
 REV       Tandy 1000 mode 9, PSG at C0h and PC speaker.
 REVGA     Color PC graphics with PC speaker. Auto-selects
@@ -10,7 +47,7 @@ REVPC     Color PC 80x25 text with PC speaker.
 
 Use plain DOS. Start with the volume low and exit with Esc.
 The program takes over the keyboard and timer while running.
-Add /DEMO to any command for a short automatic pull.
+Add /DEMO to any dashboard for a short automatic pull.
 
 VGA MONITOR CHECK
 -----------------
@@ -34,7 +71,10 @@ REVGA /SB       Sound Blaster FM engine and digital effects.
 REVPC /FM       AdLib-compatible FM only.
 REV /TWIN /SB   Sound Blaster plus both PSGs and speaker.
 
-All three programs accept /SB or /FM. For digital effects
+All three dashboards accept /TEST, /MUTE to start muted,
+and /LAYER with /SB or /FM to mix in native sound.
+On REV, /PSG leaves out the speaker and /SPEAKER selects
+the speaker alone for the native mix. For digital effects
 use the BLASTER variable that matches your actual card.
 For example, a card at 220h on IRQ 7 and DMA 1 could use
 

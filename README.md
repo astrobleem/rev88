@@ -2,10 +2,47 @@
 
 A real-mode DOS engine bench for the Tandy 1000 and color PCs. See
 [the DOS quick start](README.TXT) for key bindings and the dyno legend.
-Each executable includes its own instruments and eight factory builds.
+Each dashboard includes its own instruments and eight factory builds.
 The simulation uses integer arithmetic and synthesized engine sounds.
 
-## Choose a dashboard
+## Start with REV88
+
+Keep the four updated EXEs together and type `REV88` at a DOS color
+text prompt. The setup menu opens every time, with your last choices
+highlighted. First run defaults to 80×25 color text and PC speaker.
+
+| In setup | Action |
+| --- | --- |
+| **Tab** or **← / →** | Switch between video and sound |
+| **↑ / ↓** or **W / S** | Select an option |
+| **U** | Choose startup units |
+| **P** | Cycle the native Tandy mix, including Twin PSG |
+| **T** | Test video silently and return after about six seconds or any key |
+| **Enter** | Save the choices and start |
+| **R** | Run once without saving, including from a write-protected disk |
+| **Esc** | Quit without saving |
+
+The menu shows the exact command it will run. Unsupported EGA and VGA
+modes are dimmed and blocked. Check the monitor's supported timings
+before testing. If the picture goes black during a test, wait for the
+menu and choose color text. Tandy requires **Y** to confirm compatible
+hardware. Twin PSG requires a second chip at 2C0h. For Sound Blaster
+the menu reads the DOS `BLASTER` variable and shows the configured
+base, IRQ and DMA or a fallback warning. No optional card is probed
+during setup or a video test.
+
+`REV88.CFG` lives in the current DOS directory alongside the garage.
+It stores only startup choices. Changes during a run leave it alone.
+Missing or invalid settings fall back to text and PC speaker. Saves
+verify a temporary file before replacing the old settings. If a disk
+error leaves `REV88.TMP` or `REV88.OLD`, back up the files and move
+them aside before saving again. The latter contains the previous
+settings during replacement.
+
+## Direct start
+
+These three dashboards can still run standalone. Their commands bypass
+the launcher and ignore `REV88.CFG`.
 
 | DOS command | Display | Default sound |
 | --- | --- | --- |
@@ -38,7 +75,7 @@ the same engine, timing, audio and garage controls in text mode.
 ## Sound cards
 
 Add `/FM` for AdLib-compatible FM at 388h or `/SB` for FM plus Sound
-Blaster digital effects. These options work with all three executables.
+Blaster digital effects. These options work with all three dashboards.
 Digital sound requires an initialized card with a matching DOS
 `BLASTER` environment variable, for example `SET BLASTER=A220 I7 D1 T6`
 on a card using that address, IRQ and 8-bit DMA channel. Supported bases
@@ -51,9 +88,11 @@ Without an OPL the bench uses the default hardware for the executable.
 The unmodified commands in the table skip sound card probing.
 
 **O** cycles card alone, card layered with the native mix, and native
-alone. `REV /TWIN /SB` starts layered. On a Tandy, **P** still switches
-the native part between PSG plus speaker, PSG alone and speaker alone.
-**M** mutes everything.
+alone. Add `/LAYER` to `/SB` or `/FM` to start layered. `REV /TWIN /SB`
+starts layered automatically. On a Tandy, **P** switches the native mix
+between PSG plus speaker, PSG alone (`/PSG`) and speaker alone
+(`/SPEAKER`). **M** mutes everything. Use `/MUTE` to start muted.
+All three dashboards support `/TEST` for a silent video check.
 
 ## Compare two launches
 
@@ -104,7 +143,7 @@ slots ask for Y to replace. **F3** and a digit recall a saved build.
 Esc cancels. The list compares induction, weight, estimated peak hp
 and Nm, and personal bests with the current engine.
 
-All programs use REV88-1.ENG through REV88-8.ENG in the current DOS
+All dashboards use REV88-1.ENG through REV88-8.ENG in the current DOS
 directory. Start there with write access. Move a tune by copying its file
 to any free slot. A save uses a verified temporary file and keeps the
 previous build as a backup during replacement. See README.TXT for disk
@@ -131,7 +170,7 @@ and set WATCOM and INCLUDE for your installation. Run from this directory.
 python3 build.py
 ```
 
-This creates build/REV.EXE, build/REVGA.EXE and build/REVPC.EXE.
+This creates REV88.EXE, REV.EXE, REVGA.EXE and REVPC.EXE in `build/`.
 The build regenerates the packed artwork and five original mechanical
 effects with tools/dash.py and tools/effects.py using standard Python.
 The flags include -bt=dos -0 -ms -ecc -os -s. All interrupt-reachable
@@ -145,7 +184,7 @@ Mount only the output directory as a drive. From this source directory
 with a Tandy-configured DOSBox installation, for example, use
 
 ```sh
-dosbox -c "mount c build" -c "c:" -c "rev"
+dosbox -c "mount c build" -c "c:" -c "rev88"
 ```
 
 For the graphics port set `machine=cga`, `ega` or `vgaonly` and run
@@ -213,6 +252,10 @@ across all eight factory builds.
 
 ## How it works
 
+* setup.c draws the text menu and runs the selected EXE from the
+  launcher's directory. choices.c maps validated settings to a fixed
+  set of arguments. The launcher and dashboards share the BIOS adapter
+  check in adapter.c and the BLASTER parser in blaster.c.
 * track.c measures each run and integrates distance for the oval.
   A lookup table maps track position to direction and distance so the
   8088 can approximate Doppler shift without floating point.
@@ -263,14 +306,20 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ilibtandy/include \
   libtandy/src/lt_chip.c -o build/saves
 ./build/saves
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
-  tests/audio.c fm.c motor.c track.c factory.c dyno.c -o build/audio
+  tests/audio.c fm.c blaster.c motor.c track.c factory.c dyno.c -o build/audio
 ./build/audio
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
   tests/vehicle.c motor.c track.c factory.c dyno.c -o build/vehicle
 ./build/vehicle
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
+  tests/settings.c choices.c -o build/settings
+./build/settings
 ```
 
-All four tests also run as Watcom DOS executables. The save test creates
+All five tests also run as Watcom DOS executables. The setup test uses
+a fresh CFGTEST directory and checks all 360 combinations for normal
+launches and video tests, file replacement, malformed settings and
+conflicting files. The save test creates
 a new SAVETEST directory and refuses to reuse an existing one. It checks
 old and new formats, malformed files, slot conflicts and round trips of all eight factory
 builds, comparing both PSG command streams under identical inputs.
@@ -286,7 +335,8 @@ the same Watcom environment, then run `VIDEO.EXE` in VGA DOSBox.
 ```sh
 cd build
 wcl -q -bt=dos -0 -ms -ecc -os -s -w4 -wx -i=.. -i=../libtandy/include \
-  -k4096 -fe=VIDEO.EXE ../tests/video.c ../pcgfx.c ../libtandy/src/lt_gfx.c \
+  -k4096 -fe=VIDEO.EXE ../tests/video.c ../pcgfx.c ../adapter.c \
+  ../libtandy/src/lt_gfx.c \
   ../libtandy/adapters/lt_dos_app_dos.c ../libtandy/adapters/lt_dos.c
 cd ..
 ```

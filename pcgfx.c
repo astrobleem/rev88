@@ -26,19 +26,6 @@ static union {
     Byte ega[4][256];
 } map;
 
-static int adapter(void)
-{
-    union REGS r;
-    memset(&r,0,sizeof(r));
-    r.x.ax = 0x1a00;             /* Display combination code */
-    int86(0x10,&r,&r);
-    if (r.h.al==0x1a && (r.h.bl==7 || r.h.bl==8)) return VGA;
-    r.x.ax=0x1200;
-    r.h.bl=0x10;                 /* EGA memory configuration */
-    int86(0x10,&r,&r);
-    return r.h.bl<=3 ? EGA : CGA;
-}
-
 /* High contrast with distinct cyan HP, magenta torque and white cursor.
    The darker gray of the original maps to cyan for the bezels. */
 static void palette(void)
@@ -94,7 +81,7 @@ int ga_open(lt_gfx_surface *screen, int requested)
 {
     int best;
     if (!ltdp_video_snapshot(&prior) || prior.mode==7) return 0;
-    best=adapter();
+    best=ga_adapter();
     /* Detect the adapter only. A BIOS success cannot confirm monitor sync. */
     mode=requested ? requested : (best==VGA ? VGA60 : best);
     if (mode>best || _dos_allocmem(0x800,&segment)) return 0;
