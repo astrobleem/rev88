@@ -23,8 +23,13 @@ static void step(Motor *m, int keys, int n)
         exhaust(&psg[0],m);
         second_bank(&psg[1],m);
         assert(m->gear >= 0 && m->gear <= GEARS);
+        assert(m->cycle>=0 && m->cycle<7200);
         assert(m->rpm >= 0 && m->rpm <= m->redline);
         assert(m->shaft >= 0 && m->shaft <= 19000);
+        assert(m->wheel>=m->shaft && m->wheel<=19000);
+        assert(m->wheel_phase>=0 && m->wheel_phase<=255);
+        assert(!m->spin || (m->grip==STREET && m->wheel-m->shaft>=55));
+        assert(!m->tc || (m->grip==TRACTION && m->wheel==m->shaft));
         assert(m->throttle >= 0 && m->throttle <= 16);
         assert(m->boost >= 0 && m->boost <= 40);
         assert(m->nm >= 0 && m->nm <= 1524);
@@ -82,7 +87,15 @@ static void speedometer(void)
     step(&heavy,GAS | SHIFT_UP,36);
     step(&blown,GAS | SHIFT_UP,36);
     assert(heavy.shaft==m.shaft);
-    assert(motor_speed(&blown)>motor_speed(&m));
+    /* At stock weight the extra torque breaks traction. Compare road
+       speed with enough weight to keep both engines hooked up. */
+    assert(blown.spin && !m.spin && wheel_speed(&blown)>wheel_speed(&m));
+    m.mass=blown.mass=2000;
+    motor_stage(&m);
+    motor_stage(&blown);
+    step(&m,GAS,36);
+    step(&blown,GAS,36);
+    assert(!m.spin && !blown.spin && blown.shaft>m.shaft);
 }
 
 static void engine(int model)
@@ -199,6 +212,7 @@ int main(void)
     assert(m.gear==2);
     for (i=0;i<2500;++i) {
         seed=(seed * 1664525UL + 1013904223UL) & 0xffffffffUL;
+        if (!(i%100)) motor_grip(&m,m.grip==STREET ? TRACTION : STREET);
         m.page=i&1;
         motor_tune(&m,(int)((seed>>16)%15));
         step(&m,(int)(seed>>18) & ((i%7)?31:16383),16);

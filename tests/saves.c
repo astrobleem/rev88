@@ -42,25 +42,26 @@ static void put(const char *path, const Byte *data, size_t len)
 
 static void verify(const char *path, const Byte *data)
 {
-    Byte buf[41];
+    Byte buf[44];
+    size_t len = data[5] == 1 ? 41 : 44;
     FILE *fp = fopen(path, "rb");
     TEST(fp);
-    TEST(fread(buf, 1, sizeof(buf), fp) == sizeof(buf));
-    TEST(!memcmp(data, buf, sizeof(buf)));
+    TEST(fread(buf, 1, len, fp) == len);
+    TEST(!memcmp(data, buf, len));
     TEST(getc(fp) == EOF && !ferror(fp));
     TEST(!fclose(fp));
 }
 
-static void sums(Byte *data)
+static void sums(Byte *data, int count)
 {
     int i, a = 0, b = 0;
-    for (i = 0; i < 39; ++i) {
+    for (i = 0; i < count; ++i) {
         a += data[i];
         b += a;
         b %= 255;
     }
-    data[39] = (Byte)(a % 255);
-    data[40] = (Byte)b;
+    data[count] = (Byte)(a % 255);
+    data[count+1] = (Byte)b;
 }
 
 static void failed_read(int slot, int expected)
@@ -91,17 +92,17 @@ static void corrupt(void)
         if (i < 6 || i >= 39) ++data[i];
         else if (i < 22) data[i] = '*';
         else ++data[i];
-        if (i < 39) sums(data);
+        if (i < 39) sums(data,39);
         put(ENG, data, 41);
         failed_read(1, BUILD_BAD);
     }
     memcpy(data, maximum, 41);
     data[8] = 0;    /* nonzero padding after terminator */
-    sums(data);
+    sums(data,39);
     put(ENG, data, 41);
     failed_read(1, BUILD_BAD);
     memset(data + 6, ' ', 16);
-    sums(data);
+    sums(data,39);
     put(ENG, data, 41);
     failed_read(1, BUILD_BAD);
     TEST(!remove(ENG));
@@ -126,6 +127,7 @@ static void saves(void)
     put(ENG, maximum, 41);
     TEST(!build_read(1, &original));
     m = &original.motor;
+    TEST(m->grip == LEGACY_GRIP);
     TEST(!strcmp(original.name, "MY 6.2+V8-RACE 9"));
     TEST(m->engine == 2 && m->cylinders == 12 && m->torque == 700);
     TEST(m->idle == 1600 && m->redline == 8500 && m->flywheel == 24);
@@ -155,7 +157,7 @@ static void saves(void)
     memset(minimum, 0, sizeof(minimum));
     memcpy(minimum, maximum, 6);
     minimum[6] = 'A';
-    sums(minimum);
+    sums(minimum,39);
     put("REV88-2.ENG", minimum, 41);
     TEST(!build_read(2, &b));
     TEST(!remove("REV88-2.ENG"));
@@ -281,13 +283,14 @@ static void records(void)
     factory_build(4,&a);
     a.motor.mass=1000;
     a.motor.best=107;
-    a.motor.oval=a.motor.finished=1;
-    a.motor.mic=0;
+    a.motor.grip=LEGACY_GRIP;
+    a.motor.finished=1;
     a.motor.elapsed=350;
     TEST(!build_write(1,&a,NULL));
     TEST(!build_read(1,&b));
     TEST(b.motor.mass==1000 && b.motor.best==107);
-    TEST(!b.motor.finished && !b.motor.elapsed && !b.motor.oval && b.motor.mic);
+    TEST(b.motor.grip==LEGACY_GRIP);
+    TEST(!b.motor.finished && !b.motor.elapsed);
     fp=fopen(ENG,"rb");
     TEST(fp && fread(data,1,sizeof(data),fp)==44);
     TEST(!fclose(fp) && data[5]==2);
@@ -323,6 +326,82 @@ static void records(void)
     TEST(!remove(ENG));
 }
 
+/* The v3 mass byte contains a grip code above the five mass bits.
+   Compare disk bytes independently of the reader, including the
+   transition back to the original 41-byte legacy file. */
+static void grip_records(void)
+{
+    static const Byte bad[][2]={
+        {2,0x2e}, /* v2 with a Street bit */
+        {3,0x0a}, /* v3 with legacy grip */
+        {3,0x6e}, {3,0x8e}, /* reserved grip codes */
+        {3,0x24}, {3,0x5f}  /* 400 and 3100 kg */
+    };
+    Byte data[44];
+    Build a,b;
+    size_t i;
+    put(ENG,maximum,sizeof(maximum));
+    TEST(!build_read(1,&b));
+    a=b;
+    a.motor.grip=-1;
+    TEST(build_write(1,&a,&b)==BUILD_BAD);
+    a.motor.grip=TRACTION+1;
+    TEST(build_write(1,&a,&b)==BUILD_BAD);
+    verify(ENG,maximum);
+
+    a.motor.grip=STREET;
+    a.motor.spin=1;
+    a.motor.wheel=3000;
+    a.motor.smoke=240;
+    a.motor.flame=9;
+    a.motor.squat=103;
+    a.motor.heave=-9;
+    TEST(!build_write(1,&a,&b));
+    memcpy(data,maximum,39);
+    data[5]=3;
+    data[39]=0x2e; /* Street with stock 1400 kg and no best time */
+    data[40]=data[41]=0;
+    sums(data,42);
+    verify(ENG,data);
+    TEST(build_write(1,&a,&b)==BUILD_CHANGED);
+    TEST(!build_read(1,&b));
+    TEST(b.motor.grip==STREET);
+    TEST(b.motor.mass==STOCK_KG && !b.motor.best);
+    TEST(!b.motor.wheel && !b.motor.spin && !b.motor.tc);
+    TEST(!b.motor.smoke && !b.motor.flame && !b.motor.squat && !b.motor.heave);
+
+    a=b;
+    a.motor.grip=TRACTION;
+    a.motor.tc=1;
+    a.motor.mass=3000;
+    a.motor.best=0x1234;
+    TEST(!build_write(1,&a,&b));
+    data[39]=0x5e;
+    data[40]=0x34;
+    data[41]=0x12;
+    sums(data,42);
+    verify(ENG,data);
+    TEST(!build_read(1,&b));
+    TEST(b.motor.grip==TRACTION && !b.motor.tc);
+    TEST(b.motor.mass==3000 && b.motor.best==0x1234);
+    a=b;
+    a.motor.grip=LEGACY_GRIP;
+    a.motor.mass=STOCK_KG;
+    a.motor.best=0;
+    TEST(!build_write(1,&a,&b));
+    verify(ENG,maximum);
+
+    /* Keep valid checksums so only the version or packed field fails. */
+    for (i=0;i<sizeof(bad)/sizeof(bad[0]);++i) {
+        data[5]=bad[i][0];
+        data[39]=bad[i][1];
+        sums(data,42);
+        put(ENG,data,sizeof(data));
+        failed_read(1,BUILD_BAD);
+    }
+    TEST(!remove(ENG));
+}
+
 int main(void)
 {
     TEST(!NEWDIR("SAVETEST"));
@@ -331,6 +410,7 @@ int main(void)
     saves();
     factory();
     records();
+    grip_records();
 #ifdef REV_W16
     w16_store_tests();
 #endif

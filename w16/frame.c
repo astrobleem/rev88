@@ -1,9 +1,11 @@
 /* Portable synthesis and pacing. No clock, OS or hardware calls. */
 #include "frame.h"
 #include "synth.h"
+#include "timbre.h"
 
 #define MIN_GAP_MS 25
 #define REARM_MS 60
+#define OPN_REARM_MS 200
 static lt_chip chip;
 static Motor solo;
 static unsigned long sent;
@@ -55,21 +57,12 @@ void stream_mute(SoundFrame *f)
    Below the tone floor its linked-noise mapping supplies one more octave. */
 static int speaker_frame(SoundFrame *f,const Motor *m)
 {
-    int hz;
-    if (m->state==CRANK) hz=60+9*(m->ticks&7)+m->rpm/24;
-    else if (m->pop) hz=60+16*m->pop;
-    else if (m->shift || m->cut) {
-        return 0;
-    } else {
-        hz=2*motor_pitch(m);
-        if (m->firing) hz+=((int)(m->ticks&3)-1)*m->firing;
-        if (m->induction==1 && m->bov && m->vent) {
-            if (m->bov==1 || !(m->vent&2)) hz=track_hz(m,180+22*m->vent);
-        } else if (((m->ticks*5U)&15)<(unsigned)m->whine) {
-            if (m->induction==2) hz=track_hz(m,180+(m->rpm>>3));
-            if (m->induction==1 && m->boost) hz=track_hz(m,340+12*m->boost)+hz/4;
-        }
-    }
+    int hz=speaker_hz(m,1);
+    if (!hz) return 0;
+    /* The PIT can play our lowest bank directly in DOS. Move that
+       bank into the linked range here, avoiding a flat 55 Hz idle. */
+    if (m->state==RUN && !m->shift && !m->pop && hz<73)
+        hz=55+hz/4;
     clear_registers(f);
     if (hz<110) {
         if (hz<55) hz=55;
@@ -77,13 +70,13 @@ static int speaker_frame(SoundFrame *f,const Motor *m)
         f->reg[6]=3;
         f->reg[7]=4;
     } else {
-        f->reg[0]=2*(55930U/hz);
+        f->reg[0]=tone_period(hz);
         f->reg[1]=4;
     }
     return 1;
 }
 
-static void psg_frame(SoundFrame *f,int device,const Motor *m)
+static void psg_frame(SoundFrame *f,const Motor *m)
 {
     unsigned i;
     /* A single broker route has no parallel bass speaker. Preserve the
@@ -97,19 +90,100 @@ static void psg_frame(SoundFrame *f,int device,const Motor *m)
     }
     f->reg[6]=chip.noise;
     f->reg[7]=chip.attenuation[3];
-    if ((device==ADLIB || device==PC98_26K) && chip.noise==3) {
-        /* FM interprets PSG noise as a metallic hit. Render periodic
-           exhaust as a sustained harmonic and keep white-noise effects. */
-        int hz=3*motor_pitch(m);
-        if (hz<110) hz=110;
-        f->reg[4]=2*(55930U/hz);
-        f->reg[5]=f->reg[7];
-        f->reg[7]=15;
+}
+
+/* The two FM helpers map a 10-bit PSG period to a tone. Even though
+   the chips can play lower, the wire bottoms out at 109 Hz. At idle
+   use adjacent partials spaced by the missing low bank frequency.
+   As the crank speeds up, the low voice takes over the bank itself. */
+static void partial(SoundFrame *f,int slot,int hz,int loss)
+{
+    f->reg[slot]=tone_period(hz);
+    f->reg[slot+1]=loss<0 ? 0 : loss>14 ? 14 : loss;
+}
+
+static void fm_frame(SoundFrame *f,int opn,const Motor *m)
+{
+    int p=motor_pitch(m), pulse=exhaust_pulse(m);
+    int bottom=p<146 ? 110+(p>>2) : p;
+    int load=m->throttle>>2;
+    int lift=m->cut ? 10 : m->shift ? 6 : 0;
+    int bark=5-m->exhaust, top, loss, noise=15, mode=6;
+    if (m->state==CRANK) {
+        int tooth=m->cycle%3600;
+        int gap=tooth<1250 ? 0 : 5;
+        partial(f,0,111+m->rpm/12,3+gap);
+        partial(f,2,156+m->rpm/5,6+gap);
+        partial(f,4,290+m->rpm,7+gap);
+        f->reg[6]=6;
+        f->reg[7]=4+gap;
+        return;
+    }
+
+    /* The 26K host programs a different four-operator patch for each
+       channel. Keep them keyed during cuts. An off/on costs a full
+       patch reload. The third is reserved for blower or intake. */
+    partial(f,0,bottom,5-load+lift+pulse+bark/2);
+    partial(f,2,bottom+p+m->firing-pulse,
+            6+bark+lift-load-pulse/2);
+    top=compressor_hz(m);
+    if (top) {
+        loss=13-m->whine-(m->boost>>3)+lift/2;
+    } else {
+        top=bottom+2*p+pulse;
+        loss=9+bark+lift-load+(m->engine==0 ? 1 : 0);
+    }
+
+    if (m->pop) {
+        /* Pop and discharge own the noise voice ahead of intake. */
+        mode=m->pop==1 ? 6 : 5;
+        noise=9-2*m->pop+bark/2;
+        top=112+25*m->pop;
+        loss=7-m->pop;
+    } else if (m->induction==1 && m->bov && m->vent) {
+        mode=m->vent>12 ? 4 : m->vent>5 ? 5 : 6;
+        noise=3+valve_loss(m);
+        if (!opn) {
+            top=190+32*m->vent;
+            loss=4+valve_loss(m);
+        }
+    } else if (m->shift>=6) {
+        noise=5+(8-m->shift)*2;
+        top=110+12*(m->shift-6);
+        loss=noise;
+    } else if (!lift && load>=2) {
+        noise=14-load+bark;
+        mode=7;
+    }
+    partial(f,4,top,loss);
+    /* YM2203 SSG noise is independent of FM. The AdLib noise mapping
+       is a metallic percussion patch, best used only for transients. */
+    f->reg[6]=mode;
+    f->reg[7]=noise>=14 || (!opn && mode==7) ? 15 : noise;
+}
+
+/* The W16SFX AdLib effect patch decays even as the pitch is updated.
+   Release just one of three voices for one frame, in rotation, so the
+   next sample re-keys it while the other two keep playing. Never send
+   extra packets or restart the whole engine. YM2203 sustains naturally. */
+static void refresh_adlib(SoundFrame *f,unsigned long now,int attack)
+{
+    static unsigned long last;
+    static int slot=5;
+    if (attack) {
+        last=now;
+        slot=5;
+    } else if (now-last>=110) {
+        f->reg[slot]=15;
+        slot=slot==5 ? 1 : slot+2;
+        last=now;
     }
 }
 
 /* Update only the current state. Missed callbacks never produce a burst.
-   The 60 ms reattack threshold is a guest policy. The host owns expiry. */
+   The 26K helper holds a sustained patch for up to 300 ms. Tolerate
+   short repaint gaps without fully reprogramming all three channels,
+   with margin for transport delay. The host still owns expiry. */
 int stream_sample(SoundFrame *f,int device,const Motor *m,unsigned long now)
 {
     unsigned long gap=now-sent;
@@ -120,7 +194,7 @@ int stream_sample(SoundFrame *f,int device,const Motor *m,unsigned long now)
         return 1;
     }
     if (started && gap<MIN_GAP_MS) return 0;
-    attack=!started || !f->cue || gap>=REARM_MS;
+    attack=!started || !f->cue || gap>=(device==PC98_26K ? OPN_REARM_MS : REARM_MS);
     started=1;
     sent=now;
     if (device==SPEAKER) {
@@ -129,7 +203,11 @@ int stream_sample(SoundFrame *f,int device,const Motor *m,unsigned long now)
             stream_mute(f);
             return 1;
         }
-    } else psg_frame(f,device,m);
+    } else if (device==TANDY) psg_frame(f,m);
+    else {
+        fm_frame(f,device==PC98_26K,m);
+        if (device==ADLIB) refresh_adlib(f,now,attack);
+    }
     f->cue=1;
     f->retrigger=attack;
     f->ticks=6;

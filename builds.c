@@ -57,7 +57,9 @@ enum {
 };
 
 /* Keep default-weight builds without a time readable on older releases.
-   Version 2 adds a mass index and a little-endian 60 Hz best time. */
+   Version 2 adds a mass index and a little-endian 60 Hz best time.
+   Version 3 uses the high bits of the mass index for limited grip.
+   Keep the old encoding to check the existing file before replacing it. */
 static int record_size(const Byte *data)
 {
     return data[5]==1 ? LEGACY : RECORD;
@@ -87,12 +89,13 @@ static int pack(const Build *b, Byte *data)
             return BUILD_BAD;
         data[FIRST + i] = (Byte)((v - s->min) / s->step);
     }
-    if (b->motor.mass!=STOCK_KG || b->motor.best) {
+    if (b->motor.grip<LEGACY_GRIP || b->motor.grip>TRACTION) return BUILD_BAD;
+    if (b->motor.mass!=STOCK_KG || b->motor.best || b->motor.grip) {
         int kg=b->motor.mass, time=b->motor.best;
         if ((kg && (kg<500 || kg>3000 || kg%100)) || time<0 || time>MAX_TIME)
             return BUILD_BAD;
-        data[5]=2;
-        data[EXTRA]=(Byte)(kg/100);
+        data[5]=b->motor.grip ? 3 : 2;
+        data[EXTRA]=(Byte)(kg/100 + (b->motor.grip<<5));
         data[EXTRA+1]=(Byte)time;
         data[EXTRA+2]=(Byte)(time>>8);
     }
@@ -140,6 +143,7 @@ int build_read(int slot, Build *out)
     rc = read_record(path, data);
     if (rc != BUILD_OK) return rc;
     motor_init(&b.motor);
+    b.motor.grip=LEGACY_GRIP;
     memcpy(b.name, data + sizeof(header), NAME_LENGTH);
     b.name[NAME_LENGTH] = 0;
     for (i = 0; i < CONTROLS; ++i) {
@@ -149,9 +153,10 @@ int build_read(int slot, Build *out)
         v = s->min + v * s->step;
         memcpy((Byte *)&b.motor + s->offset, &v, sizeof(v));
     }
-    if (data[5]==2) {
+    if (data[5]==2 || data[5]==3) {
         if (data[EXTRA+2] > (MAX_TIME>>8)) return BUILD_BAD;
-        b.motor.mass=data[EXTRA]*100;
+        b.motor.grip=data[EXTRA]>>5;
+        b.motor.mass=(data[EXTRA]&31)*100;
         b.motor.best=data[EXTRA+1]+(data[EXTRA+2]<<8);
     }
     /* Re-encoding checks the signature, version, name padding and sums. */

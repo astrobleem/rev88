@@ -44,15 +44,9 @@ Copy the four EXEs from `build/` into one writable DOS directory and run
 
 ## Guide for the source in this checkout
 
-REV/88 is an interactive engine simulator and virtual dyno for real-mode DOS
-and ELKS with W16.
-Built for 8088-class PCs, it lets you tune an engine, hear what changes, run
-0–60 mph tests and take the result around an oval. No modern PC required.
-
-<p align="center">
-  <img src="docs/screenshots/oval.png" alt="REV/88 VGA dashboard showing a supercharged engine, 1.78-second 0–60 time, 1000 kg vehicle and oval track" width="640"><br>
-  <sub>Actual DOS capture in QEMU: VGA 640×480, Blown Big Block, oval and trackside mic.</sub>
-</p>
+REV/88 is a virtual engine bench for 8088-class PCs running DOS or ELKS
+with W16. Tune an engine, listen to it hit the limiter, shift through six
+gears and measure how quickly your build reaches 60 mph.
 
 [Quick start](#quick-start) · [ELKS with W16](#elks-with-w16) · [Hardware and sound](#hardware-and-sound) ·
 [Try a timed run](#try-a-timed-run) · [Controls](#controls) ·
@@ -64,25 +58,27 @@ Built for 8088-class PCs, it lets you tune an engine, hear what changes, run
   redline, exhaust tone and firing pattern, then watch the live dyno respond.
 - **Add boost.** Choose natural aspiration, turbocharging or a belt-driven
   supercharger. Tune boost, lag, limiter behavior and shift timing.
-- **Drive it.** Six forward gears, neutral, clutch, throttle, braking and
-  an adjustable 500–3,000 kg vehicle model, or an unloaded dyno roller.
+- **Test under load.** Set vehicle weight from 500 to 3,000 kg or try
+  the unloaded dyno roller. Compare tire speed with road speed and toggle
+  traction control with **G**.
 - **Compare runs.** The 0–60 clock reports hundredths of a second from
   simulation ticks. Compare your last run with the best for your current tune.
-- **Listen from the trackside.** Take laps around the 384 m oval, switch
-  between on-board and stationary trackside audio, and hear the simulated
-  pitch change as your car passes.
+- **Watch the wheel and tailpipe.** Press **F7** for a low rear three-quarter
+  view. Watch the rear settle under load and smoke roll off a slipping tire.
+  At idle the pipe puffs. At the limiter it spits flame. Press **F7** again
+  to return to the same controls.
 - **Keep your favorites.** Eight factory engines and eight personal garage
   slots, including saved vehicle weight and best time.
 
 <p align="center">
   <img src="docs/screenshots/engine.png" alt="REV/88 engine tuning screen with tachometer, live horsepower and torque, cylinder and boost controls" width="640"><br>
-  <sub>Engine panel, actual 640×480 VGA output in QEMU. Cyan is horsepower; yellow is torque.</sub>
+  <sub>Earlier engine panel, 640×480 VGA output in QEMU. Cyan shows horsepower and yellow shows torque.</sub>
 </p>
 
 ## Quick start
 
 Build the four DOS executables using the [instructions below](#build-from-source).
-Keep them together in the same writable DOS directory, then type:
+Keep them together in the same writable DOS directory and run
 
 ```dos
 REV88
@@ -91,15 +87,16 @@ REV88
 Choose the video mode and sound output that match your computer. Use **Tab**
 to switch columns and **↑/↓** to choose an option. **T** tests video silently
 and returns to setup, **Enter** saves your choices and starts, and **R**
-runs once without saving. On Tandy, **P** selects the native PSG mix; **Y**
-confirms compatible hardware before running.
+runs once without saving. **O** adds native sound to a card. On Tandy,
+**P** selects the native PSG mix. **I** changes the Mindscape or CMS
+base port. Check the hardware and addresses before confirming with **Y**.
 
 <p align="center">
   <img src="docs/screenshots/setup.png" alt="REV/88 hardware setup menu showing video and sound options" width="640"><br>
-  <sub>Actual DOS setup screen; the launcher remembers video and sound settings.</sub>
+  <sub>DOS setup with Mindscape, Twin PSG and the PC speaker selected on Tandy.</sub>
 </p>
 
-Or bypass setup and start a dashboard directly:
+You can also start any dashboard directly.
 
 | DOS command | What it starts |
 | :--- | :--- |
@@ -107,6 +104,9 @@ Or bypass setup and start a dashboard directly:
 | `REV /TWIN` | Tandy with an installed second PSG at 2C0h |
 | `REVGA` | CGA, EGA or VGA graphics, PC speaker |
 | `REVGA /SB` | PC graphics, Sound Blaster FM engine and digital effects |
+| `REV /MMB /TWIN` | Mindscape at 300h plus both Tandy PSGs and speaker |
+| `REVGA /CMS` | PC graphics, CMS / Game Blaster at 220h |
+| `REVGA /GUS` | PC graphics, Gravis UltraSound via ULTRASND |
 | `REVPC` | Color text dashboard, PC speaker |
 
 Start in neutral. Hold **W** to rev, tap **F** to latch full throttle, **I**
@@ -122,11 +122,16 @@ Copy `build/w16/REVW16.EXE` to a writable ELKS directory as `revw16.exe`.
 With [W16](https://github.com/astrobleem/elks-w16) installed, run
 `w16 revw16.exe` from that directory.
 
-The bench shares the DOS engine model, tuning controls, 0–60 timer, Oval
-and garage format. **Stock W16 v0.1.3 runs silently.** Experimental audio
+The bench shares the DOS engine model, tuning controls, 0–60 timer,
+F7 camera and garage format. The same EXE runs on ordinary W16 or on
+the optional **W16P4** graphics build. With the latter installed, type
+`w16p4 revw16.exe` for full 320×182 F7 detail on 16-color displays.
+The [W16 setup guide](w16/README.md#optional-full-detail-display)
+covers installation, fallback and memory. Both graphics runtimes run
+silently by default. Experimental audio
 requires the optional [W16SFX development branch](https://github.com/astrobleem/elks-w16/tree/rev88-26k-sfx)
 and its native helper. It supports Tandy PSG, AdLib FM, PC speaker and
-PC-98 26/K FM; the PC-98 dashboard was verified with the 640×400 Nano-X
+PC-98 26/K FM. The PC-98 dashboard was verified with the 640×400 Nano-X
 server in a real-mode ELKS emulator. Set `W16_SFX=26k` on PC-98.
 See the [ELKS build and testing guide](w16/README.md) and
 [W16 key reference](w16/PLAY.TXT).
@@ -134,8 +139,8 @@ See the [ELKS build and testing guide](w16/README.md) and
 ## Hardware and sound
 
 REV/88 uses 16-bit real-mode DOS and integer arithmetic. The build targets
-the 8086/8088 instruction set; no protected-mode host or floating-point
-coprocessor is required.
+the 8086/8088 instruction set. It needs neither a protected-mode host nor
+a floating-point coprocessor.
 
 | Display hardware | Mode | Executable |
 | :--- | :--- | :--- |
@@ -146,12 +151,9 @@ coprocessor is required.
 | Tandy 1000 | 320×200, 16 colors (mode 9) | REV |
 
 All three dashboards share the engine, garage, vehicle and timing controls.
-Graphics modes have the detailed instruments and live dyno plot.
-
-<p align="center">
-  <img src="docs/screenshots/tandy.png" alt="REV/88 oval and 0–60 timing on the 320×200 Tandy 1000 dashboard" width="640"><br>
-  <sub>Actual Tandy 1000 mode 9 gameplay captured in DOSBox-X, enlarged 2× without filtering.</sub>
-</p>
+Graphics modes have the detailed instruments and live dyno plot. DOS
+graphics and ELKS use pre-rendered frames for the F7 cutaway. The 80×25
+text dashboard animates it with character art.
 
 | Sound hardware | How to select |
 | :--- | :--- |
@@ -160,36 +162,68 @@ Graphics modes have the detailed instruments and live dyno plot.
 | Twin PSG | `REV /TWIN` (requires a second chip) |
 | AdLib-compatible OPL2 FM | `/FM` |
 | Sound Blaster FM + 8-bit PCM effects | `/SB` with matching DOS BLASTER settings |
+| Mindscape Music Board (two AY-3-8910s) | `/MMB` at 300h or e.g. `/MMB:310` |
+| Creative Music System / Game Blaster (two SAA1099s) | `/CMS` at 220h or e.g. `/CMS:240` |
+| Gravis UltraSound Classic (GF1) | `/GUS` with matching DOS ULTRASND settings |
 | Layered card + native sound | `/LAYER` or **O** while running |
 
 Engine audio is synthesized in real time, with original mechanical effects
 for the starter, shift clunk, exhaust pops, hiss and flutter. Press **M** to
-mute. Use dedicated card resources and the correct BLASTER settings; the
-[hardware notes](#hardware-notes) below explain fallback behavior. Only
-choose Tandy or Twin PSG on compatible hardware.
+mute. Use dedicated card resources. **Mindscape and CMS write directly to
+the selected ports.** Check the [hardware notes](#hardware-notes) first.
+Only choose Tandy or Twin PSG on compatible hardware. These ISA card
+options are for DOS. ELKS uses the separate W16SFX routes listed above.
+
+### Hear the engine change
+
+* Press **F4**, **4** for the Blown Big Block. At idle, switch to the
+  SOUND panel with **Tab**. Press **1** twice to go from cross-plane to
+  even firing, then **2** twice to bring back the uneven idle. **3/4**
+  change the exhaust, and **9/0** adjust the blower.
+* Try **F4**, **2** for the Turbo Six. Build boost with **W**, then release
+  it. Use **7/8** on SOUND to compare a single hiss with flutter. On a Sound
+  Blaster the linkage click and gear knock have priority during a shift,
+  followed by the valve release when there's boost to vent.
+* Try **L** at full throttle to compare a smooth hold with the hard cut.
+  **Z/X** change cut length and **B** toggles the exhaust crack.
+
+The DOS and W16 builds share pitch, crank phase and valve timing. Sound
+changes leave the power curves, measured runs and saved tune format intact.
 
 ## Try a timed run
 
-The same engine, same gearing, different weight:
-
-| Blown Big Block | 0–60 mph |
-| :--- | ---: |
-| 1,400 kg | **2.48 s** |
-| 1,000 kg | **1.78 s** |
-| 2,000 kg | 3.55 s |
-
-These are simulated times from the included vehicle test; the first two
-were also reproduced in the DOS dashboard.
-
-1. **F4**, then **4** selects the Blown Big Block. Press **V** for the car panel.
+1. Press **F4**, then **3** for the Twin Cam Four. Press **V** for CAR.
 2. Press **T** to stage at idle in first gear, then **F** for full throttle.
-3. Press **T** again. Hit **1** four times to drop from 1,400 to 1,000 kg
-   and **F** to run again. **2** adds weight back.
-4. Press **F2** to save a tune and its best time; **F3** recalls it.
+   The 1,400 kg build reaches 60 mph in **9.43 s** without a shift.
+3. Press **T** again. Tap **1** four times to drop to 1,000 kg and **F**
+   to run again. The simulated time drops to **6.68 s**. **2** adds weight.
+4. Press **F2** to save a tune and its best time. **F3** recalls it.
 
-For the oval, press **A**, accelerate and shift with **E/Q**. Press **K**
-to toggle the trackside mic. **T** sends the car back to the starting line.
-The mic is simulated; REV/88 never accesses a recording input.
+### Try wheelspin
+
+Load the Blown Big Block with **F4**, **4**. On CAR, compare **ROAD**
+with **TIRES**. Press **T** to stage. Hold **S** first, then hold **W** as well.
+The front brakes hold the car still while the driven tire spins. Press
+**F7** to watch the tire and exhaust. Release **S** while holding **W**
+to launch. The clock starts when the car moves. Use both keys for this
+test because braking cancels the **F** throttle latch.
+
+Press **G** on any bench panel or in the cutaway to toggle traction
+control. Factory builds start with TC off. With TC on, the engine cuts
+torque at the grip limit. Stage again and try the same pull. A low-torque
+build like the Sunday Single may keep its grip even with TC off.
+
+The little yellow tire mark follows the wheel. The rear squats under
+power, eases back as torque falls and settles as the tire grips.
+Sustained slip above about 8 mph builds smoke at the contact patch.
+The cloud disperses after you lift or switch TC on. In neutral you can
+rev the engine, hear a pop and see a flame with the wheel at rest.
+
+To try the same tune on the rollers, leave F7, press **V** for CAR and
+tap **1** until **DYNO** appears, one step below 500 kg. Press **T**,
+then **F7** and hold **W**. The tire drives the drums. The DYNO speed
+is the roller equivalent. The pipe still puffs and flares, and the tire
+stays clear of smoke. Press **2** on CAR to put the car back on the road.
 
 ## Controls
 
@@ -204,7 +238,10 @@ The mic is simulated; REV/88 never accesses a recording input.
 | B / C / R | Exhaust pops / base engine / reset tune |
 | Tab / V | Cycle engine, sound and car panels / car panel |
 | 1 / 2 (car panel) | Reduce / increase vehicle weight |
-| T / A / K | Stage / toggle oval / toggle trackside mic |
+| T | Stage at idle in first gear |
+| W + S | At rest, apply throttle against the front brakes |
+| G | Toggle traction control |
+| F7 | Show or hide the wheel and tailpipe cutaway |
 | U / O / P / M | Units / sound layering / Tandy native mix / mute |
 | F2 / F3 / F4 | Save / load / factory builds |
 | Esc | Quit |
@@ -216,17 +253,18 @@ engine or sound parameters when those panels are selected.
 
 Use Python 3 and an Open Watcom v2 environment with the 16-bit DOS
 compiler, headers and libraries. Put `wcl`, `wcc` and `wlink` on PATH
-and set WATCOM and INCLUDE for your installation. From the source directory:
+and set WATCOM and INCLUDE for your installation. Run this from the source directory.
 
 ```sh
 python3 build.py
 ```
 
 Copy `REV88.EXE`, `REV.EXE`, `REVGA.EXE` and `REVPC.EXE` from
-`build/` to a DOS directory. The build regenerates the original packed
-artwork and five mechanical effects with standard Python.
+`build/` to a DOS directory. Standard Python builds the dashboard
+and sound tables. The [Bloodshot wheel and exhaust frames](tools/PIPE.md)
+are already packed in `pipeart.h`.
 
-To try it in DOSBox, mount only the build directory:
+To try it in DOSBox, mount only the build directory.
 
 ```sh
 dosbox -c "mount c build" -c "c:" -c "rev88"
@@ -234,7 +272,7 @@ dosbox -c "mount c build" -c "c:" -c "rev88"
 
 Set the emulated machine to suit the display you want to try. For example,
 `machine=tandy` with Tandy audio enabled, or `machine=vgaonly` for VGA.
-Emulator performance depends on its configuration; DOSBox does not emulate
+Emulator performance depends on its configuration. DOSBox does not emulate
 PicoMEM's second PSG.
 
 ## Technical reference
@@ -245,7 +283,7 @@ Open the sections for hardware details, save formats and how the engine works.
 ### Hardware notes
 
 <details>
-<summary>Hardware notes: setup, VGA timing and sound cards</summary>
+<summary>Setup, VGA timing and sound cards</summary>
 
 ### Start with REV88
 
@@ -259,6 +297,8 @@ highlighted. First run defaults to 80×25 color text and PC speaker.
 | **↑ / ↓** or **W / S** | Select an option |
 | **U** | Choose startup units |
 | **P** | Cycle the native Tandy mix, including Twin PSG |
+| **O** | Toggle the selected card's native sound layer |
+| **I** | Cycle Mindscape or CMS base ports |
 | **T** | Test video silently and return after about six seconds or any key |
 | **Enter** | Save the choices and start |
 | **R** | Run once without saving, including from a write-protected disk |
@@ -275,6 +315,9 @@ during setup or a video test.
 
 `REV88.CFG` lives in the current DOS directory alongside the garage.
 It stores only startup choices. Changes during a run leave it alone.
+The launcher reads the old version 1 layout, including FM+NATIVE and
+SB+NATIVE. Saving a change writes version 2 with separate LAYER, MMB
+and CMS fields. The GUS base always follows the current ULTRASND value.
 Missing or invalid settings fall back to text and PC speaker. Saves
 verify a temporary file before replacing the old settings. If a disk
 error leaves `REV88.TMP` or `REV88.OLD`, back up the files and move
@@ -299,9 +342,10 @@ the same engine, timing, audio and garage controls in text mode.
 
 ### Sound cards
 
-Add `/FM` for AdLib-compatible FM at 388h or `/SB` for FM plus Sound
-Blaster digital effects. These options work with all three dashboards.
-Digital sound requires an initialized card with a matching DOS
+Select **one** optional card per launch with any DOS dashboard.
+
+**AdLib and Sound Blaster.** Add `/FM` for AdLib-compatible FM at 388h or
+`/SB` for FM plus digital effects. Sound Blaster PCM requires a matching DOS
 `BLASTER` environment variable, for example `SET BLASTER=A220 I7 D1 T6`
 on a card using that address, IRQ and 8-bit DMA channel. Supported bases
 are 210h through 280h in steps of 10h, IRQ 5 or 7 and DMA 1 or 3.
@@ -310,11 +354,38 @@ XT-class systems. Use `/FM` if unsure.
 
 Without valid settings or a responding DSP, `/SB` keeps FM alone.
 Without an OPL the bench uses the default hardware for the executable.
-The unmodified commands in the table skip sound card probing.
+
+**Mindscape and CMS.** Use the already configured base address. Neither
+driver probes the bus. Only use ports assigned to the intended device.
+Check for conflicts with disk controllers, network adapters and other
+audio devices before starting.
+
+| Card | Default | Other accepted bases (hex) |
+| --- | --- | --- |
+| Mindscape | `/MMB:300` | 220, 2F0, 310, 320 |
+| CMS / Game Blaster | `/CMS:220` | 210, 230, 240, 250 |
+
+On [PicoMEM](https://github.com/FreddyVRetro/ISA-PicoMEM/tree/main/drivers),
+enable the desired emulation with the matching firmware and PMINIT first.
+For example, with the Mindscape device at 300h and an extra Tandy PSG
+at 2C0h, `REV /MMB /TWIN` adds both to the EX's PSG and speaker. Start
+with `REV /MMB` to check Mindscape alone. Simultaneous device support
+depends on the board and firmware. REV/88 never reconfigures PicoMEM.
+
+**Gravis UltraSound.** Use a dedicated, initialized GF1 or compatible
+emulation. PicoMEM's GUS mode requires PicoMEM 2. Exit other GF1 users,
+including resident emulation software. `/GUS` resets the GF1 and writes
+12,002 bytes at the start of its sample RAM. Exit silences the card. Reinitialize
+the card before returning to software that needs its previous settings. No external patches, audio IRQ or DMA are needed.
+Use the card's normal five-field `ULTRASND` setting. For example,
+`SET ULTRASND=240,3,3,5,5` specifies a base of 240h. Accepted bases
+are 210h–260h in steps of 10h. Check both the base and **base + 100h**
+ranges. A GUS at 220h uses 320h too, a common XT disk controller address.
+Invalid settings or a failed GF1 RAM check select native audio.
 
 **O** cycles card alone, card layered with the native mix, and native
-alone. Add `/LAYER` to `/SB` or `/FM` to start layered. `REV /TWIN /SB`
-starts layered automatically. On a Tandy, **P** switches the native mix
+alone. Add `/LAYER` to any card switch to start layered. `REV /TWIN` with
+a card starts layered automatically. On a Tandy, **P** switches the native mix
 between PSG plus speaker, PSG alone (`/PSG`) and speaker alone
 (`/SPEAKER`). **M** mutes everything. Use `/MUTE` to start muted.
 All three dashboards support `/TEST` for a silent video check.
@@ -322,19 +393,14 @@ All three dashboards support `/TEST` for a silent video check.
 </details>
 
 <details>
-<summary>Timing, oval and garage details</summary>
+<summary>Timing and garage details</summary>
 
 ### Compare two launches
 
-1. Press **F4**, **4** for the Blown Big Block, then **V** for the car panel.
-2. Press **T** to stage at idle in first gear and **F** for full throttle.
-   The timer starts on first movement. Shift with **E** if needed.
-3. Press **T** to stage again. The previous finish moves to LAST. Tap **1**
-   four times to remove 400 kg, then **F** to launch again. **2** adds
-   weight. The range is 500–3,000 kg in 100 kg steps. One step below
-   500 selects the original unloaded DYNO roller.
-4. Use **F2** to save the weight and personal best with the tune.
-   **F3** shows each saved build's best and recalls it.
+On the CAR panel, **1** removes 100 kg and **2** adds 100 kg. The range
+is 500–3,000 kg. One step below 500 selects the unloaded DYNO roller.
+**ROAD** measures vehicle speed. **TIRE** shows the equivalent speed of
+the driven wheel. When TIRE exceeds ROAD, the tire is slipping.
 
 The timer runs on every page. **U** changes the speed display only. The
 finish is always 60 mph, or 96.56 km/h. Braking to rest rearms timing,
@@ -343,26 +409,10 @@ the first moving tick through the first tick at or above 3,284 shaft RPM.
 Results are rounded to hundredths from 60 Hz ticks. At 99.98 s the clock
 reaches its limit. RETRY means the attempt cannot set a record.
 
-A performance edit resets BEST for the new tune and voids a moving
-attempt. LAST retains the most recent finish for comparison. Sound
-edits, units and the trackside mic have no effect on the time. Save
+Changing weight, traction control or other performance settings resets
+BEST and voids a moving attempt. LAST retains the most recent finish.
+Sound settings, units and the F7 cutaway leave the clock alone. Save
 manually after a personal best to keep it on disk.
-
-### Oval
-
-**A** toggles the oval and shows the car panel. **V** switches between
-car and engine, and **Tab** cycles engine, sound and car. Use the same
-throttle, clutch, shifter and brake. Try **L** for a smooth limiter and
-run the Blown Big Block up to fourth. **K** switches between a stationary
-trackside mic and the regular on-board sound. **M** still mutes all audio.
-
-A 384 m lap has two 120 m straights and two 72 m bends. A tiny car and
-lap counter follow actual gearbox distance. **T** returns to the line.
-The simulated mic sits 9 m outside the middle of the front straight.
-The engine, compressor and gearbox pitches shift with radial velocity.
-The PSG and FM voices also fade with distance. The PC speaker has pitch control only. The
-short Sound Blaster digital effects stay at their original rate and
-level. No microphone input is accessed.
 
 ### Save and load
 
@@ -379,16 +429,21 @@ to any free slot. A save uses a verified temporary file and keeps the
 previous build as a backup during replacement. See README.TXT for disk
 error recovery.
 
-The original 41-byte files load at 1,400 kg with no record. They keep
-that format until a custom weight or best time is saved. Version 2 is
-44 bytes. Before the two check bytes it adds mass in 100 kg steps (zero
-for DYNO) and the best tick count as a little-endian word. Older releases
-cannot read version 2. Make a copy before updating a shared disk.
+Version 1 and 2 `.ENG` files still load. Version 1 supplies the default
+1,400 kg weight. On recall, an older vehicle time appears as LAST so
+you can set a fresh BEST on street tires. DYNO roller records retain
+their BEST. Loading alone leaves the original file intact.
+
+Every manual save writes a 44-byte version 3 file. The low five bits of
+the weight byte store mass in 100 kg steps, with zero for DYNO. The high
+three bits hold 1 for Street (TC off) or 2 for TC on. A little-endian
+word holds the best time in ticks, followed by the two check bytes.
+Keep a copy before replacing files used by older releases.
 
 Loading restarts in neutral. The engine, boost, limiter, pops, sound
-settings, weight, best time and Tandy mix travel with the build. Units,
-card routing, mute, Oval, mic and /TWIN stay local. The keyboard, timer and
-sound card IRQ hooks are removed for the garage.
+settings, weight, TC setting, best time and Tandy mix travel with the
+build. Units, card routing, mute and /TWIN stay local. The DOS bench
+releases the keyboard, timer and sound card IRQ hooks for the garage.
 
 </details>
 
@@ -408,15 +463,12 @@ practical subset in the DOS build.
 | Forced induction | Natural, turbo or belt blower, adjustable boost, turbo lag, whine, hiss or flutter |
 | Transmission | Six fixed ratios, automatic clutch slip, manual clutch override, neutral, throttle latch and roller brake |
 | Limiter | Timed ignition cuts with adjustable duration or smooth RPM hold |
-| Vehicle | Adjustable mass, timed 0–60 runs, saved best times and Oval with a switchable trackside mic |
+| Vehicle | Adjustable mass, wheelspin, traction control, timed 0–60 runs and saved best times |
 | Measurements | Speed, estimated live and peak mechanical hp and Nm, full-load plot and RPM cursor in graphics modes |
 
-The reference also exposes bank angle, separate header, collector, pipe,
-muffler and valve settings, detailed pop and crack timing, final drive,
-traction control, listening position and room effects. Those
-individual controls, the large car catalog, gamepad, recording, tunnel,
-and one-shot flyby modes are omitted. Firing patterns shape a chip effect.
-There is no cylinder-by-cylinder pressure simulation or acoustic pipe model.
+Firing patterns shape a chip effect. The model uses a torque curve for
+each engine family and keeps the final drive fixed. It omits detailed
+cylinder pressure, pipe acoustics and individual valve settings.
 
 ### What determines acceleration?
 
@@ -425,26 +477,32 @@ available torque by throttle and gearing. An approximate wheel force of
 11 times geared torque in Nm includes the final drive, tire radius and
 drivetrain losses. Rolling resistance, speed-squared air drag and engine
 braking oppose that force. Dividing the net force by vehicle mass gives
-acceleration. Fractional shaft RPM carries forward between ticks. There
-is no traction limit, so high-power lightweight builds can be very fast.
+acceleration. Fractional shaft RPM carries forward between ticks.
+
+Street tires can transmit 6 newtons of drive force per kg before
+breakaway and 5 while sliding. Holding both pedals at rest lowers these
+limits to 4 and 3. Excess force spins the tire. TC limits the delivered
+torque to keep it gripping. The 1,400 kg Blown Big Block takes **5.70 s**
+to reach 60 mph with TC off and **4.73 s** with TC on, using the same
+shift points. A lighter build can lose grip sooner and take longer.
 
 Each additional cylinder shifts the center of the torque curve by 100 RPM.
 The flywheel setting controls free-rev inertia. The speedometer assumes
 a 4.08 final drive and 2.00 m tire circumference. At 3,400 shaft RPM it
 reads 100 km/h or 62 MPH. Selecting DYNO restores the original roller.
 
-These simulated 0–60 mph times use **T**, then full throttle with
-upshifts 100 RPM below redline. The vehicle test repeats the comparison
-across all eight factory builds.
+These simulated 0–60 mph times use street tires with TC off. Stage with
+**T**, use full throttle and shift up 100 RPM below redline. The vehicle
+test repeats the comparison across all eight factory builds.
 
 | Build | 1,000 kg | 1,400 kg | 2,000 kg |
 | --- | ---: | ---: | ---: |
-| Blown Big Block | 1.78 s | 2.48 s | 3.55 s |
-| Turbo Six | 3.13 s | 4.38 s | 6.30 s |
-| Rally Five | 3.33 s | 4.60 s | 6.55 s |
-| Grand Tourer V12 | 3.43 s | 4.83 s | 6.95 s |
-| Pushrod Eight | 3.83 s | 5.40 s | 7.78 s |
-| Boosted Triple | 5.43 s | 7.65 s | 11.07 s |
+| Blown Big Block | 5.72 s | 5.70 s | 5.68 s |
+| Turbo Six | 5.73 s | 5.55 s | 6.30 s |
+| Rally Five | 5.72 s | 5.67 s | 6.55 s |
+| Grand Tourer V12 | 5.73 s | 5.60 s | 6.95 s |
+| Pushrod Eight | 5.72 s | 5.40 s | 7.78 s |
+| Boosted Triple | 6.08 s | 7.65 s | 11.07 s |
 | Twin Cam Four | 6.68 s | 9.43 s | 13.72 s |
 | Sunday Single | 19.82 s | 28.78 s | 43.70 s |
 
@@ -453,10 +511,12 @@ across all eight factory builds.
 * setup.c draws the text menu and runs the selected EXE from the
   launcher's directory. choices.c maps validated settings to a fixed
   set of arguments. The launcher and dashboards share the BIOS adapter
-  check in adapter.c and the BLASTER parser in blaster.c.
-* track.c measures each run and integrates distance for the oval.
-  A lookup table maps track position to direction and distance so the
-  8088 can approximate Doppler shift without floating point.
+  check in adapter.c, supported port lists in cards.c and the environment
+  parsers in blaster.c and gusconf.c.
+* track.c times each run from road motion. motor.c tracks tire speed
+  separately and advances the wheel angle for F7. A damped spring uses
+  the force at the tire, vehicle weight and torque cuts to animate the
+  rear suspension. Neither body travel nor smoke affects acceleration.
 * motor.c runs at 60 Hz on libtandy's IRQ0 service. A roller retains
   angular speed through shifts. The clutch, rev cut and gear ratio
   determine how strongly it couples to the engine. Flywheel mass controls
@@ -469,22 +529,49 @@ across all eight factory builds.
 * tandy.c uses a single 32 KiB mode 9 aperture. Packed glyphs, small
   reversible redline patches and a cached plot keep drawing incremental.
   The front end takes a short snapshot with the update callback deferred.
-  Drawing and the peak scan happen with updates enabled.
+  Drawing and the peak scan happen with updates enabled. For F7, pipe.c
+  plays [pre-rendered Bloodshot artwork](tools/PIPE.md) with independent
+  wheel, body, exhaust, smoke and dyno layers. It reuses the DOS garage
+  workspace while the camera is active. Visual rotation is capped for
+  visibility at speed. CAR reports the simulated tire and road speeds.
 * pcgfx.c converts changed areas of a 32 KiB packed dashboard into
   interleaved CGA mode 04h, planar EGA mode 0Dh, planar VGA mode 12h
   or packed VGA mode 13h. Mode 12h doubles each pixel horizontally and
   maps every five source lines to twelve scanlines to fill a 4:3 screen.
+  In EGA and mode 12h, the driver finishes all four color planes of
+  each four-row band before moving down the screen. This keeps a moving
+  wheel from flashing a whole frame of stale color planes. The picture
+  can still tear during a repaint on a slow machine.
   Both VGA modes share a custom palette. Cyan traces hp, yellow traces
   torque (magenta on CGA) and the white cursor follows RPM.
+* timbre.c maps the crank position to a pulse envelope, tracks belt and
+  turbine speed, and rounds the PSG dividers. The four-stroke phase
+  advances in tenths of a degree. At 60 Hz, each step advances by exactly
+  the previous RPM in those units. Higher revs use shallow variations so
+  the update clock does not impose a deep artificial beat.
 * fm.c drives five OPL2 voices for combustion, harmonics, compressor,
   gearbox and exhaust. sb.c adds 8 kHz mono, 8-bit single-cycle DMA for
   the starter, shift clunk, exhaust pop, blow-off hiss and flutter.
   The sample bank fits inside one physical 64 KiB DMA page.
+* duo.c drives both chips of a Mindscape or CMS board. Mindscape uses
+  a 2,386,363 Hz AY clock and two noise generators. CMS adds independent
+  left/right levels, eight tones and four noise channels. The secondary
+  bank carries the compressor and a staggered cam pulse.
+* gus.c uploads signed samples before starting the timer. GF1 hardware
+  handles loop playback at changing rates in 14-voice mode. Six slots
+  hold three alternative pairs of exhaust loops. Four more handle intake,
+  exhaust noise, blower and gearbox. Independent starter, shift, pop
+  and valve channels allow the effects to overlap.
+* PicoMEM can gate a device after several seconds without I/O. At steady
+  RPM the PSG drivers periodically repeat a volume and the GUS driver
+  selects a voice without restarting playback.
 * speaker.c uses PIT channel 2 for the low pulse. The single-channel PC
   version time-shares some effects. synth.c drives the native SN76489
   through libtandy. Tone 2 clocks the noise generator. With /TWIN a
-  second independent chip gets a bank pulse, a detuned partial, gear
-  whine and exhaust noise. The switch is explicit and never probes ports.
+  second independent chip gets a cam pulse, a separate intake tone, gear
+  whine and exhaust noise. With both PSGs and a card playing, the
+  banks alternate updates to keep the interrupt short. Mute silences
+  both immediately. The switch is explicit and never probes ports.
 * The vendored subset of [libtandy](https://github.com/astrobleem/libtandy)
   is pinned in libtandy/README. The [SignalDeck twin notes](https://github.com/astrobleem/signaldeck/tree/main/demo/arenaex)
   describe the EX and PicoMEM combination at C0h and 2C0h.
@@ -507,8 +594,9 @@ python3 build.py
 ```
 
 This creates REV88.EXE, REV.EXE, REVGA.EXE and REVPC.EXE in `build/`.
-The build regenerates the packed artwork and five original mechanical
-effects with tools/dash.py and tools/effects.py using standard Python.
+The build regenerates the packed dashboard, five mechanical effects and
+ten GF1 loops with tools/dash.py, tools/effects.py and tools/gus.py
+using standard Python.
 The flags include -bt=dos -0 -ms -ecc -os -s. All interrupt-reachable
 code uses the same 8086 small-model ABI without runtime stack probes.
 
@@ -525,7 +613,18 @@ dosbox -c "mount c build" -c "c:" -c "rev88"
 
 For the graphics port set `machine=cga`, `ega` or `vgaonly` and run
 `REVGA /SB /DEMO` with a Sound Blaster selected in DOSBox. Try 2000
-cycles for smoother EGA updates. The 360 KiB image is a non-bootable
+cycles for smoother EGA updates.
+
+For GUS in DOSBox 0.74-3, try `machine=vgaonly`, `gus=true` and
+`gusbase=240` in the appropriate sections. Confirm `ULTRASND` with
+`SET`, then run `REVGA /GUS /DEMO`. The CGA and Tandy machine profiles
+in our tests left ULTRASND unset. To try the CGA renderer with GUS,
+use `REVGA /CGA /GUS` on an emulated VGA machine. For Game Blaster on
+0.74-3, set `sbtype=gb`, `sbbase=220`, `oplmode=cms` and `oplrate=27965`
+under `[sblaster]`. With a 44100 Hz mixer, 27965 gave the intended CMS
+pitch on this version. Mindscape requires a different emulator or hardware.
+
+The 360 KiB image is a non-bootable
 FAT12 data disk. Start DOS first. The programs assume
 exclusive use of the real-mode keyboard, timer, video and audio hardware.
 Esc is the exit key. Ctrl-Break is unavailable while IRQ1 is installed.
@@ -538,26 +637,50 @@ snow during direct color text updates.
 ```sh
 mkdir -p build
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ilibtandy/include \
-  tests/test.c motor.c track.c dyno.c synth.c libtandy/src/lt_chip.c \
+  tests/test.c motor.c track.c dyno.c timbre.c synth.c libtandy/src/lt_chip.c \
   libtandy/src/lt_keys.c -o build/test
 ./build/test
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ilibtandy/include \
-  tests/saves.c builds.c factory.c motor.c track.c dyno.c synth.c \
+  tests/saves.c builds.c factory.c motor.c track.c dyno.c timbre.c synth.c \
   libtandy/src/lt_chip.c -o build/saves
 ./build/saves
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
-  tests/audio.c fm.c blaster.c motor.c track.c factory.c dyno.c -o build/audio
+  tests/audio.c timbre.c fm.c blaster.c motor.c track.c factory.c dyno.c -o build/audio
 ./build/audio
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
   tests/vehicle.c motor.c track.c factory.c dyno.c -o build/vehicle
 ./build/vehicle
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
-  tests/settings.c choices.c -o build/settings
+  tests/grip.c motor.c track.c factory.c dyno.c -o build/grip
+./build/grip
+for layout in DOS_MODEL REV_W16; do
+  cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -D"$layout" \
+    tests/film.c pipe.c motor.c track.c factory.c dyno.c -o build/filmtest
+  ./build/filmtest
+done
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
+  tests/settings.c choices.c cards.c -o build/settings
 ./build/settings
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
+  tests/duotest.c duo.c timbre.c motor.c factory.c track.c dyno.c -o build/duotest
+./build/duotest
+python3 tools/effects.py
+python3 tools/gus.py
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ibuild -DGUS_TEST \
+  tests/gustest.c gus.c gusconf.c timbre.c motor.c factory.c track.c dyno.c -o build/gustest
+./build/gustest
 ```
 
-All five tests also run as Watcom DOS executables. The setup test uses
-a fresh CFGTEST directory and checks all 360 combinations for normal
+Run `python3 tests/panels.py` to check the banked dashboard, CAR panel,
+both F7 frame sets and background restoration.
+
+Run `python3 tests/effects.py` to check the five synthesized PCM clips,
+their attack and decay, the timing of the turbo flutter and the 7,200-byte
+bank size. See [W16 audio tests](w16/README.md#build-and-check) for the
+optional native helper checks.
+
+The nine C tests above also run as Watcom DOS executables. The setup test uses
+a fresh CFGTEST directory and checks all 21,000 combinations for normal
 launches and video tests, file replacement, malformed settings and
 conflicting files. The save test creates
 a new SAVETEST directory and refuses to reuse an existing one. It checks
@@ -566,8 +689,19 @@ builds, comparing both PSG command streams under identical inputs.
 
 The engine test checks speed conversion, roller inertia, tuning limits,
 boost, shifts, power, muting, key decoding and over 40,000 randomized
-steps. The audio test checks OPL register writes, layered output,
+steps. The vehicle test checks all 24 weight comparisons above and
+the 0–60 clock. The grip test compares traction control on and off,
+checks the driven wheel angle, brake release, load transfer and smoke
+buildup and decay. The film test checks both memory layouts through timer
+wrap, skipped frames, restaging, idle, limiter cuts and dyno changes.
+See [frame comparisons](tools/PIPE.md#compare-16-bit-playback) to check
+the assembly paths against the portable renderer.
+The audio test checks OPL register writes, layered output,
 effect triggers and BLASTER parsing across all eight factory builds.
+The dual-chip and GF1 tests use port sinks to check register layouts,
+pan, sustained holds through tick wrap, mute and release. The GF1 test
+also checks ULTRASND parsing, missing RAM, loop boundaries, sample
+conversion and simultaneous effects.
 
 For the DOS-only VGA regression test, build from the project root in
 the same Watcom environment, then run `VIDEO.EXE` in VGA DOSBox.

@@ -9,6 +9,7 @@
 #include "setup.h"
 #include "pcgfx.h"
 #include "fm.h"
+#include "gus.h"
 
 enum { DIM=8, GREY=7, GREEN=10, CYAN=11, RED=12, GOLD=14, WHITE=15 };
 static unsigned __far *screen;
@@ -76,12 +77,12 @@ static void box(int x,const char *title,int active)
 {
     int y, ink=active ? CYAN : DIM;
     bar(x,4,35,ink,196);
-    bar(x,13,35,ink,196);
+    bar(x,14,35,ink,196);
     bar(x,4,1,ink,218);
     bar(x+34,4,1,ink,191);
-    bar(x,13,1,ink,192);
-    bar(x+34,13,1,ink,217);
-    for (y=5;y<13;y++) {
+    bar(x,14,1,ink,192);
+    bar(x+34,14,1,ink,217);
+    for (y=5;y<14;y++) {
         bar(x,y,1,ink,179);
         bar(x+34,y,1,ink,179);
     }
@@ -120,6 +121,10 @@ static void draw(const Settings *s,int focus,const char *message,int warning)
     static const char *const native[] = {
         "PSG + speaker","PSG","PC speaker","Twin PSG + speaker","Twin PSG"
     };
+    static const char *const sound[] = {
+        NULL,"AdLib FM","Sound Blaster","Mindscape Music Board",
+        "CMS / Game Blaster","Gravis UltraSound","Start muted"
+    };
     static const char *const tips[] = {
         "80-column color text. Same engine, garage and timing controls.",
         "VGA mode 12h. Use T to check 60 Hz before starting.",
@@ -131,7 +136,7 @@ static void draw(const Settings *s,int focus,const char *message,int warning)
     const char *args[ARG_COUNT], *env=getenv("BLASTER");
     int tandy=s->video==VID_TANDY, i, x;
     const char *base=tandy ? native[s->mix] : "PC speaker";
-    char fm[36], sb[36], info[76];
+    char info[76];
     unsigned port, irq, dma;
     for (i=0;i<2000;i++) image[i]=0x0720;
     put(4,1,CYAN,"\260\261\262");
@@ -146,26 +151,42 @@ static void draw(const Settings *s,int focus,const char *message,int warning)
     box(41," SOUND OUTPUT ",focus);
     for (i=0;i<VIDEO_COUNT;i++)
         choice(4,6+i,!focus,s->video==i,supported(i),video[i]);
-    sprintf(fm,"FM + %s",base);
-    sprintf(sb,"SB + %s",base);
-    choice(41,6,focus,s->audio==AUD_NATIVE,1,base);
-    choice(41,7,focus,s->audio==AUD_FM,1,"AdLib FM");
-    choice(41,8,focus,s->audio==AUD_SB,1,"Sound Blaster");
-    choice(41,9,focus,s->audio==AUD_FMMIX,1,fm);
-    choice(41,10,focus,s->audio==AUD_SBMIX,1,sb);
-    choice(41,11,focus,s->audio==AUD_MUTE,1,"Start muted");
+    for (i=0;i<AUDIO_COUNT;i++) {
+        choice(41,6+i,focus,s->audio==i,1,i ? sound[i] : base);
+        if (s->layer && i==s->audio && i>0 && i<CARD_COUNT)
+            put(71,6+i,focus ? 0x30 : GOLD,"+");
+    }
+    put(9,12,DIM,tandy ? "Mode 9" : "T tests video only");
     put(5,15,tandy || !supported(s->video) ? GOLD : GREY,
         supported(s->video) ? tips[s->video] : "Video adapter does not support this mode. Pick another.");
-    if (s->audio==AUD_SB || s->audio==AUD_SBMIX) {
+    if (s->audio==SOUND_BLASTER) {
         if (env && blaster_config(env,&port,&irq,&dma)) {
             sprintf(info,"BLASTER  %03Xh   IRQ %u   DMA %u     FM + digital effects",port,irq,dma);
             put(5,16,CYAN,info);
         } else put(5,16,GOLD,"BLASTER missing or unsupported. FM fallback only.");
-    } else if (s->audio==AUD_FM || s->audio==AUD_FMMIX)
+    } else if (s->audio==MIND_SCAPE || s->audio==GAME_BLASTER) {
+        int cms=s->audio==GAME_BLASTER;
+        sprintf(info,"%s at %sh. Check the address before starting.",
+                cms ? "Dual SAA1099" : "Dual AY-3-8910",
+                cms ? cms_ports[s->cms] : mmb_ports[s->mmb]);
+        put(5,16,CYAN,info);
+        key(47,17," I ","Change port");
+    } else if (s->audio==ULTRASOUND) {
+        if (gus_config(getenv("ULTRASND"),&port)) {
+            sprintf(info,"ULTRASND  %03Xh + %03Xh   GF1 sample RAM   No DMA or IRQ needed",
+                    port,port+0x100);
+            put(5,16,CYAN,info);
+        } else put(5,16,GOLD,"ULTRASND missing or invalid. Will use native sound.");
+    } else if (s->audio==FM_ONLY)
         put(5,16,CYAN,"OPL at 388h. No digital effects or DMA.");
     else put(5,16,CYAN,s->audio==AUD_MUTE ? "M turns sound on in the bench." :
              tandy ? "P changes the Tandy mix. No optional sound card probe." :
                      "PC speaker. No optional sound card probe.");
+    if (s->audio>AUD_NATIVE && s->audio<CARD_COUNT) {
+        key(5,17," O ","Layer");
+        put(16,17,s->layer ? GREEN : GREY,s->layer ? "ON" : "OFF");
+        put(21,17,s->layer ? WHITE : DIM,base);
+    }
     bar(4,18,72,DIM,196);
     put(5,19,GREEN,">");
     setup_args(s,0,args);
@@ -240,6 +261,10 @@ int main(int argc,char **argv)
             else s.video=(s.video+VIDEO_COUNT+direction)%VIDEO_COUNT;
         } else if (k=='P' && s.video==VID_TANDY) s.mix=(s.mix+1)%MIX_COUNT;
         else if (k=='U') s.metric=!s.metric;
+        else if (k=='O' && s.audio>AUD_NATIVE && s.audio<CARD_COUNT)
+            s.layer=!s.layer;
+        else if (k=='I' && s.audio==MIND_SCAPE) s.mmb=(s.mmb+1)%PORT_COUNT;
+        else if (k=='I' && s.audio==GAME_BLASTER) s.cms=(s.cms+1)%PORT_COUNT;
         else if (k==13 || k=='R' || k=='T') {
             const char *args[ARG_COUNT];
             char path[_MAX_PATH];
@@ -256,12 +281,17 @@ int main(int argc,char **argv)
                 message="Dashboard EXE missing. Keep the REV files together.";
                 continue;
             }
-            if (s.video==VID_TANDY) {
-                draw(&s,focus,"Tandy hardware required. Y to continue, any other key to cancel.",1);
+            if (s.video==VID_TANDY || (k!='T' && (s.audio==MIND_SCAPE ||
+                s.audio==GAME_BLASTER || s.audio==ULTRASOUND))) {
+                const char *note="Tandy hardware required. Y to continue, any other key to cancel.";
+                if (k!='T' && s.audio>=MIND_SCAPE && s.audio<=ULTRASOUND)
+                    note=s.video==VID_TANDY ?
+                        "Confirm Tandy and sound hardware at these ports. Y to start." :
+                        "Confirm dedicated sound hardware at the shown ports. Y to start.";
+                draw(&s,focus,note,1);
                 if (read_key()!='Y') continue;
             }
-            if (k==13 && (state!=CONFIG_OK || saved.video!=s.video ||
-                saved.audio!=s.audio || saved.mix!=s.mix || saved.metric!=s.metric)) {
+            if (k==13 && (state!=CONFIG_OK || !setup_same(&s,&saved))) {
                 if (setup_save(&s)!=CONFIG_OK) {
                     message="Cannot save REV88.CFG. Check the disk or press R to run once.";
                     continue;

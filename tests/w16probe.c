@@ -1,7 +1,7 @@
 /* Test-only, silent W16SFX DLL for an isolated ELKS directory.
    Build from the project root in the Open Watcom environment, with
    $WATCOM/h and $WATCOM/h/win in INCLUDE and build/ already created.
-   SET_ROUTE is 1 (PSG), 2 (AdLib) or 3 (speaker).
+   SET_ROUTE is 1 (PSG), 2 (AdLib), 3 (speaker) or 4 (PC-98 26K).
 
    wcc -bt=windows -0 -mm -bd -zW -s -os -zq -wx -we -dSET_ROUTE=1 \
      -fo=build/w16probe.obj tests/w16probe.c
@@ -21,8 +21,8 @@
 #ifndef SET_ROUTE
 #define SET_ROUTE 1
 #endif
-#if SET_ROUTE < 1 || SET_ROUTE > 3
-#error SET_ROUTE must be 1, 2 or 3
+#if SET_ROUTE < 1 || SET_ROUTE > 4
+#error SET_ROUTE must be 1, 2, 3 or 4
 #endif
 
 typedef struct {

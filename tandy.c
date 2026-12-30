@@ -1,6 +1,7 @@
 /* Shared packed dashboard. On Tandy it lives directly in mode 9 VRAM. */
 #include <string.h>
 #include "builds.h"
+#include "pipe.h"
 #ifdef REV_W16
 #include "w16/front.h"
 #include "lt_gfx.h"
@@ -12,18 +13,18 @@ static struct { lt_gfx_surface screen; } app;
 #include "synth.h"
 static lt_dos_app app = LT_DOS_APP_INITIALIZER;
 #endif
+#ifdef REV_ART_BANKS
+#include "panel.h"
+#define SPRITE __far
+#else
 #include "dash.h"
+#define SPRITE
+#endif
 
 typedef unsigned char Byte;
 static Byte __far *video;
 static unsigned row[200];
-#ifdef REV_W16
-/* Rebuild from motor state on leaving the overlay instead of keeping
-   22,800 bytes of saved pixels in the W16 application's data segment. */
-static int rebuild;
-#else
-#define rebuild 0
-#endif
+static int rebuild, showing_pipe;
 #ifdef REV_W16
 #define DIRTY(x,y,w,h) window_mark(x,y,w,h)
 #define PRESENT() ((void)0) /* Flush once per W16 message, after all drawing. */
@@ -50,28 +51,66 @@ void voice(const Motor *m)
         speaker_play(m);
         speaker = 1;
     }
-    exhaust(&app.chip, m);
-    if (twin) second_bank(&extra,m);
+    /* With both PSGs and a card running, spread register writes over
+       two IRQs. One bank still follows every tick. Silence both without
+       waiting for their turn when muting, switching or shutting down. */
+    if (twin && m->card==2 && !m->muted && m->mix!=2 && m->state!=OFF) {
+        if (m->ticks&1) second_bank(&extra,m);
+        else exhaust(&app.chip,m);
+    } else {
+        exhaust(&app.chip,m);
+        if (twin) second_bank(&extra,m);
+    }
+    /* Keep PicoMEM mixing even while a soft limiter holds every pitch
+       constant. Rewrite volume only, leaving both tone and noise alone. */
+    if (twin && !(m->ticks&127) && !m->muted && m->mix!=2 && m->state!=OFF)
+        lt_attenuate(&extra,1,0,extra.attenuation[0],1);
 }
 
 #endif
 
-static void unpack(const Byte __far *r, int lines)
+/* Forward byte order is essential here. Matches may reuse the bytes
+   just written (e.g. a one-byte distance fills an entire solid run).
+   Keeping each stream in one VRAM bank avoids a row test per byte. */
+static void copy_run(Byte __far *dst,const Byte __far *src,unsigned n);
+#pragma aux copy_run = "push ds" "mov ds,dx" "cld" "rep movsb" "pop ds" \
+    parm [es di] [dx si] [cx] modify exact [si di cx]
+
+const FilmByte __far *pipe_expand(FilmByte __far *dst,const FilmByte __far *r,unsigned left)
 {
-    unsigned b, count = 0, repeats = 0;
-    int y;
-    for (y=0; y<lines; ++y) {
-        for (b=0; b<160; ++b) {
-            if (!count) {
-                repeats = *r & 128;
-                count = *r++ & 127;
-            }
-            video[row[y]+b] = *r;
-            --count;
-            if (!repeats || !count) ++r;
+    while (left) {
+        unsigned tag=*r++, count;
+        if (tag&128) {
+            unsigned distance=1+((tag&15)<<8)+*r++;
+            count=3+((tag>>4)&7);
+            if (count==10) count+=*r++;
+            copy_run(dst,dst-distance,count);
+        } else {
+            count=tag+1;
+            copy_run(dst,r,count);
+            r+=count;
         }
+        dst+=count;
+        left-=count;
     }
-    DIRTY(0,0,320,lines);
+    return r;
+}
+
+void pipe_unpack(const Byte __far *r,int first,int lines)
+{
+    int bank;
+    for (bank=0;bank<4;bank++) {
+        Byte __far *dst=video+row[first+bank];
+        unsigned left=((lines+3-bank)/4)*160;
+        r=pipe_expand(dst,r,left);
+    }
+    DIRTY(0,first,320,lines);
+}
+
+static void cockpit(void)
+{
+    pipe_unpack(engine_panel,0,58);
+    pipe_unpack(instruments,58,142);
 }
 
 int panel_open(int option)
@@ -106,7 +145,7 @@ int panel_open(int option)
     speaker_stop();
 #endif
     for (y=0; y<200; ++y) row[y]=(y & 3)*8192U+(y >> 2)*160;
-    unpack(cockpit,200);
+    cockpit();
     return 1;
 }
 
@@ -123,7 +162,7 @@ void panel_close(void)
 #endif
 }
 
-static void blit(int x, int y, int bytes, int h, const Byte *sprite, int index)
+static void blit(int x, int y, int bytes, int h, const Byte SPRITE *sprite, int index)
 {
     int i;
     DIRTY(x,y,bytes*2,h);
@@ -223,34 +262,10 @@ static void setting(int i, int value, int page, int redraw)
     } else number(x+20,46,value,4,k==3 ? 12 : 11);
 }
 
-/* Restore just the previous car footprint, including any track markings. */
-static void car(int pos, int redraw)
-{
-    static int old=-1, x, y;
-    static Byte under[9][6];
-    const Byte *sprite;
-    int i,j,left;
-    if (!redraw && old==pos) return;
-    if (!redraw && old>=0) {
-        for (j=0;j<9;j++) _fmemcpy(video+row[y+j]+(x>>1),under[j],6);
-        DIRTY(x,y,12,9);
-    }
-    old=pos;
-    left=165+route[3*pos];
-    x=left&~1;
-    y=route[3*pos+1]-4;
-    sprite=cars+99*route[3*pos+2];
-    for (j=0;j<9;j++) {
-        _fmemcpy(under[j],video+row[y+j]+(x>>1),6);
-        for (i=0;i<11;i++,sprite++)
-            if (*sprite) lt_gfx_put(&app.screen,left+i,y+j,*sprite);
-    }
-    DIRTY(x,y,12,9);
-}
-
 static void vehicle(const Motor *m, int redraw)
 {
-    static int mass, last, best, lap, oval, mic, elapsed, state;
+    static int mass,last,best,elapsed,state,grip,road,tire,metric;
+    int speed=motor_speed(m), rear=wheel_speed(m);
     int status=m->elapsed<0 ? 0 : m->finished ? 1 : m->elapsed ? 2 : 3;
     static const char *const lights[]={"RETRY"," DONE","  RUN","READY"};
     char s[6];
@@ -281,23 +296,21 @@ static void vehicle(const Motor *m, int redraw)
         track_time(best=m->best,s);
         label(114,46,s,14);
     }
-    if (redraw || oval!=m->oval) {
-        oval=m->oval;
-        label(192,49,oval ? "OVAL ON " : "OVAL OFF",oval ? 10 : 7);
-        label(208,21,oval ? "LAP" : "   ",11);
-        label(230,21,"   ",0);
-        lap=0;
-    }
-    if (oval && lap!=m->lap) number(230,21,lap=m->lap,3,15);
     if (redraw || state!=status) {
         state=status;
-        label(256,21,lights[status],status==0 ? 12 : status==1 ? 10 : 15);
+        label(276,17,lights[status],status==0 ? 12 : status==1 ? 10 : 15);
     }
-    if (redraw || mic!=m->mic) {
-        mic=m->mic;
-        label(272,49,mic ? "MIC ON " : "MIC OFF",mic ? 14 : 7);
+    if (redraw || grip!=m->grip) {
+        grip=m->grip;
+        label(212,17,grip==TRACTION ? "ON " : "OFF",grip==TRACTION ? 10 : 14);
     }
-    car(m->position,redraw);
+    if (redraw || metric!=m->metric) {
+        metric=m->metric;
+        label(278,35,metric ? "KM/H" : "MPH ",7);
+        label(278,46,metric ? "KM/H" : "MPH ",7);
+    }
+    if (redraw || road!=speed) number(248,35,road=speed,3,15);
+    if (redraw || tire!=rear) number(248,46,tire=rear,3,15);
 }
 
 static void tune(const Motor *m)
@@ -312,8 +325,8 @@ static void tune(const Motor *m)
         label(268,179,timer<0 ? "RETRY" : s,done ? 14 : 15);
     }
     if (redraw) {
-        if (m->page==VEHICLE) unpack(vehicle_panel,58);
-        else if (page==VEHICLE) unpack(cockpit,58);
+        if (m->page==VEHICLE) pipe_unpack(vehicle_panel,0,58);
+        else if (page==VEHICLE && !rebuild) pipe_unpack(engine_panel,0,58);
         page = m->page;
         label(34,63,page==VEHICLE ? "CAR   " : page ? "SOUND " : "ENGINE",11);
     }
@@ -346,9 +359,7 @@ static void tach(int rpm, int line)
     static unsigned pos;
     unsigned upto=zone_index[line/100-40];
     int i;
-#ifdef REV_W16
     if (rebuild) pos=0;
-#endif
     if (pos != upto) DIRTY(94,64,134,96);
     while (pos < upto) {
         video[zones[pos].pos] = zones[pos].after;
@@ -524,7 +535,6 @@ static void switches(const Motor *m)
 #ifdef REV_W16
     static const char *shown;
     const char *output=m->muted ? "MUTED" : window_output();
-    if (rebuild) engine=ind=boost=psi=cut=soft=pops=hold=-1;
 #else
     static int mix=-1;
 #ifdef PC_GRAPHICS
@@ -532,8 +542,9 @@ static void switches(const Motor *m)
 #else
     int output = m->muted ? 3 : m->mix;
 #endif
-    if (!m->muted && m->card) output=4 + m->card + 3*card_type + m->mix*10;
+    if (!m->muted && m->card) output=4 + m->card + 3*(card_type + m->mix*CARD_COUNT);
 #endif
+    if (rebuild) engine=ind=boost=psi=cut=soft=pops=hold=-1;
     if (engine != m->engine) label(254,63,engines[engine=m->engine],15);
     if (ind != m->induction) label(254,74,intake[ind=m->induction],11);
     if (psi != m->psi) number(280,84,psi=m->psi,2,15);
@@ -568,7 +579,7 @@ static void switches(const Motor *m)
         shown=output;
     }
 #else
-    if (mix!=output) {
+    if (rebuild || mix!=output) {
 #ifdef PC_GRAPHICS
         const char *s = m->muted ? "MUTED    " : "SPEAKER  ";
         lt_gfx_rect(&app.screen,238,159,249,166,0);
@@ -582,19 +593,23 @@ static void switches(const Motor *m)
             DIRTY(238,159,10,7);
             label(240,160,"O",15);
             if (output>3) {
-                if (m->card==1) s=card_type==FM_ONLY ? "FM ONLY  " : "SB FM+PCM";
+                static const char *const names[]={
+                    "         ","FM ONLY  ","SB FM+PCM","MMB 2X AY","CMS 12 CH","GUS GF1  "
+                };
+                if (m->card==1) s=names[card_type];
                 else {
-#ifdef PC_GRAPHICS
-                    s=card_type==FM_ONLY ? "FM + PC  " : "SB + PC  ";
-#else
-                    static const char *const combos[] = {
-                        "FM+PSG+PC","FM + PSG ","FM + PC  ","FM+2P+PC ","FM + 2PSG",
-                        "SB+PSG+PC","SB + PSG ","SB + PC  ","SB+2P+PC ","SB + 2PSG"
-                    };
-                    int k=m->mix;
-                    if (twin && k<2) k+=3;
-                    s=combos[k+(card_type==FM_ONLY ? 0 : 5)];
+                    static const char *const tag[]={"","FM","SB","MMB","CMS","GUS"};
+                    static char blend[10];
+                    const char *suffix="+PC";
+#ifndef PC_GRAPHICS
+                    if (m->mix==0) suffix=twin ? "+2P+PC" : "+P+PC";
+                    if (m->mix==1) suffix=twin ? "+2PSG" : "+PSG";
 #endif
+                    strcpy(blend,tag[card_type]);
+                    strcat(blend,suffix);
+                    memset(blend+strlen(blend),' ',9-strlen(blend));
+                    blend[9]=0;
+                    s=blend;
                 }
             }
         }
@@ -606,15 +621,18 @@ static void switches(const Motor *m)
 
 void panel_draw(const Motor *m)
 {
-    static const char *const lights[] = {" OFF ","CRANK"," RUN ","SHIFT","LIMIT","BRAKE","CLTCH"};
-    static const int colors[] = {12,14,10,14,12,12,11};
+    static const char *const lights[] = {" OFF ","CRANK"," RUN ","SHIFT","LIMIT","BRAKE","CLTCH","SPIN ","TC ON"};
+    static const int colors[] = {12,14,10,14,12,12,11,12,11};
     static int oldgear=-1,gas=-1,lamp=-1,angle=-1,hp=-1,nm=-1;
     int a=(m->rpm+25)/50;
-    int status = m->limiting ? 4 : m->brake ? 5 : m->clutch ? 6 :
+    int status = m->spin ? 7 : m->tc ? 8 : m->limiting ? 4 : m->brake ? 5 : m->clutch ? 6 :
                  m->shift || m->rpm >= m->redline-500 ? 3 : m->state;
-#ifdef REV_W16
+    if (showing_pipe) {
+        cockpit();
+        showing_pipe=0;
+        rebuild=1;
+    }
     if (rebuild) oldgear=gas=lamp=angle=hp=nm=-1;
-#endif
     if (angle != a) {
         if (angle>=0) needle(angle,1);
         needle(angle=a,0);
@@ -632,9 +650,7 @@ void panel_draw(const Motor *m)
     graph_draw(m);
     speed(m);
     tune(m);
-#ifdef REV_W16
     rebuild=0;
-#endif
     PRESENT();
 }
 
@@ -644,17 +660,17 @@ void garage_panel(int show)
 {
 #ifdef REV_W16
     if (!show) {
-        unpack(cockpit,200);
+        cockpit();
         rebuild=1;
         return;
     }
 #else
-    static Byte saved[152][150];
+
     int y;
     for (y=0; y<152; ++y) {
         Byte __far *p = video + row[24+y] + 5;
-        if (show) _fmemcpy(saved[y],p,150);
-        else _fmemcpy(p,saved[y],150);
+        if (show) _fmemcpy(bench_store+y*150,p,150);
+        else _fmemcpy(p,bench_store+y*150,150);
     }
 #endif
     DIRTY(10,24,300,152);
@@ -690,5 +706,43 @@ void garage_notice(const char *s)
         visible = 0;
     }
     DIRTY(0,189,320,7);
+    PRESENT();
+}
+
+void pipe_damage(int x,int y,int width,int height)
+{
+#ifdef PC_GRAPHICS
+    ga_mark(x,y,width,height);
+#elif defined(REV_W16)
+    window_mark(x,y,width,height);
+#else
+    (void)x; (void)y; (void)width; (void)height;
+#endif
+}
+
+void pipe_draw(const Motor *m)
+{
+    static int gear,rpm,speed,metric,light;
+    int fresh=!showing_pipe;
+    int road=motor_speed(m);
+    int state=!m->mass ? 4 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
+    pipe_render(m,fresh,video,row);
+    showing_pipe=1;
+    if (fresh || light!=state) {
+        static const char *const tags[]={"      "," SPIN ","TC CUT","TC ON "," DYNO "};
+        light=state;
+        label(214,189,tags[state],state==1 ? 14 : 11);
+    }
+    if (fresh || gear!=m->gear) {
+        gear=m->gear;
+        if (gear) number(38,189,gear,1,14);
+        else label(38,189,"N",14);
+    }
+    if (fresh || rpm!=m->rpm) number(66,189,rpm=m->rpm,4,m->rpm>=m->redline-250 ? 12 : 15);
+    if (fresh || speed!=road) number(140,189,speed=road,3,15);
+    if (fresh || metric!=m->metric) {
+        metric=m->metric;
+        label(164,189,metric ? "KM/H" : "MPH ",7);
+    }
     PRESENT();
 }

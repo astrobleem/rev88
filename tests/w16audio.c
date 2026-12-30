@@ -31,9 +31,35 @@ static void fm_write(unsigned char reg,unsigned char data)
 }
 #endif
 
+#ifdef OPN_TEST
+#include "SFX26K.H"
+static FXOPN opn;
+static unsigned opn_keys, opn_attacks, opn_noise, opn_mixer;
+static int opn_write(unsigned char reg,unsigned char data)
+{
+    if (reg==0x28) {
+        unsigned mask=1U<<(data&3);
+        assert(mask<8);
+        if (data&0xf0) {
+            opn_keys|=mask;
+            ++opn_attacks;
+        } else opn_keys&=~mask;
+    } else if (reg==6) assert(data>=1 && data<=31);
+    else if (reg==7) opn_mixer=data;
+    else if (reg==8) opn_noise=data;
+    return 0;
+}
+#endif
+
 static WORD acquire(void)
 {
     assert(!owns);
+#ifdef OPN_TEST
+    if (route==4) {
+        opn_mixer=0xda;
+        fxo_init(&opn,(unsigned char)opn_mixer);
+    }
+#endif
     owns=route!=0;
     return route;
 }
@@ -69,6 +95,17 @@ static WORD receive(const Packet *p)
             assert(f.cue);
             speaker_tones++;
         }
+#ifdef OPN_TEST
+        if (route==4) {
+            assert(!fxo_render(&opn,&f,opn_write));
+            if (p->cue) {
+                assert(opn_keys==7);
+                if (p->reg[7]<14) assert(opn_noise);
+            } else {
+                assert(!opn_keys && !opn_noise && opn_mixer==0xda);
+            }
+        }
+#endif
     }
 #endif
     last=*p;
@@ -109,7 +146,6 @@ static void run(int slot)
     int i, audible=0, changes=0;
     factory_build(slot,&b);
     m->mix=2; /* Loading a DOS speaker-only build must not silence the PSG. */
-    m->oval=1;
     for (i=0;i<360;i++) {
         Packet before=last;
         int key=i<260 ? GAS : 0;
@@ -177,6 +213,52 @@ static void continuous(void)
     assert(frames==i);
 }
 
+/* Keep a steady pull long enough to reveal a one-shot AdLib envelope.
+   Stagger restarts one voice at a time, even through clock wrap. The
+   YM2203 sustains all three patches without retriggering them. */
+static void steady(void)
+{
+    Build b;
+    Motor *m=&b.motor;
+    int age[3]={0,0,0}, i, j;
+#ifdef OPN_TEST
+    unsigned before=opn_attacks;
+#endif
+    factory_build(4,&b);
+    motor_stage(m);
+    m->rpm=3900;
+    m->boost=20;
+    m->throttle=16;
+    now=ULONG_MAX-1000UL;
+    for (i=0;i<180;i++) {
+        int active=0;
+        audio_update(m,now+=33);
+        assert(last.cue && last.retrigger==(i==0));
+        assert(last.reg[0]>last.reg[2] && last.reg[2]>last.reg[4]);
+        for (j=0;j<3;j++) {
+            if (last.reg[j*2+1]<15) {
+                active++;
+                age[j]++;
+            } else age[j]=0;
+            if (route==2) assert(age[j]<=14);
+        }
+        assert(active>=(route==4 ? 3 : 2));
+    }
+    if (route==4) {
+        audio_update(m,now+=80);
+        assert(last.cue && !last.retrigger);
+    }
+    m->cut=m->cut_ticks;
+    m->pop=2;
+    audio_update(m,now+=33);
+    assert(last.reg[7]<14 && last.reg[1]>=10);
+#ifdef OPN_TEST
+    if (route==4) assert(opn_attacks==before+3 && opn_noise);
+#endif
+    audio_silence();
+    assert(!last.cue);
+}
+
 int main(void)
 {
     static const char *const names[]={"NO AUDIO","TANDY PSG","ADLIB FM","SPEAKER","PC98 26K"};
@@ -195,6 +277,7 @@ int main(void)
         audio_open();
         assert(owns && !last.cue && !strcmp(audio_name(),names[route]));
         for (slot=1;slot<=SLOT_COUNT;slot++) run(slot);
+        if (route==2 || route==4) steady();
         continuous();
         audio_close();
         audio_close();
@@ -220,6 +303,9 @@ int main(void)
 #ifdef WONDERLAND_TEST
     assert(fm_writes && speaker_tones);
     puts("Wonderland frame validator, AdLib renderer and speaker mapping passed.");
+#endif
+#ifdef OPN_TEST
+    puts("PC-98 helper FM sustain, noise, key-off and SSG mixer restore passed.");
 #endif
     puts("W16 broker detection, frame bounds, four backends and mute paths passed.");
     return 0;

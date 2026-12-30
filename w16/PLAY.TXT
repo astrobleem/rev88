@@ -10,12 +10,45 @@ the runtime. Use the standard W16 package and its matching
 Nano-X server. No Windows installation or DOS launcher is needed.
 The EXE is a Win16 program. Keep your DOS EXEs if you use DOS.
 
+OPTIONAL FULL-DETAIL DISPLAY
+----------------------------
+The same EXE can use the separate W16P4 graphics preview for
+VGA, EGA or onboard Tandy graphics. The ordinary w16 installation
+can stay in place. Use stock w16 for CGA. Close other Nano-X
+sessions. To install the optional W16P4.TAR as root, change to
+/ and extract the archive using its actual path.
+
+    cd /
+    tar xf /path/W16P4.TAR
+
+Return to your writable game directory and run
+
+    w16p4 revw16.exe
+
+The preview detects the adapter. On a supported Tandy make sure
+the 32 KiB video reservation is in place before starting Nano-X.
+Read /lib/w16p4/readme.txt for memory and hardware requirements.
+Both stock W16 and the graphics preview run silently.
+
 FIRST PULL
 ----------
 Press F4, then 4 for the Blown Big Block. Try W in neutral.
-Press A for the oval, T to stage and F to latch full throttle.
-Watch the 0-60 clock. E shifts up. K moves the microphone on
-board and back to the trackside. Press T to start over.
+Press V for CAR, then T to stage in first. Hold S and add W.
+The front brakes hold the car while the driven tire spins.
+Compare TIRES speed with ROAD. Release S while holding W to
+launch. The clock starts with road motion. E shifts up.
+
+Press F7 for a low rear three-quarter cutaway. The wheel turns
+with the tire and flames flash on pops and at the limiter.
+Press F7 again to return to the bench. Press T to stage again
+and G to try the same setup with traction control.
+
+Look for puffs at idle and the rear settling under load.
+Sustained wheelspin builds smoke. The cloud clears once
+the tire grips. To see a clean pull, press V for CAR and
+tap 1 until DYNO appears. Press T, F7 and hold W. The tire
+spins on rollers and the exhaust still works. Press F7 to
+return, then 2 on CAR to restore road weight.
 
 Stock W16 runs silently. NO AUDIO is expected on v0.1.3.
 The optional development sound broker is described below.
@@ -31,9 +64,10 @@ Enter      Stop or start the engine
 Tab        Cycle ENGINE, SOUND and CAR
 V          Toggle CAR and ENGINE
 U          Switch MPH and km/h. Timing always ends at 60 MPH.
-T          Stage a run in first gear, clear throttle and reset lap
-A          Toggle the oval and show CAR
-K          Switch the simulated trackside microphone on or off
+T          Stage in first gear and clear the throttle
+W + S      At rest, give it gas against the front brakes
+G          Toggle traction control anywhere on the bench
+F7         Show or hide the wheel and tailpipe cutaway
 I          Cycle natural, turbo and supercharger
 - / =      Decrease / increase boost target
 L          Switch between hard cut and soft RPM hold
@@ -48,8 +82,9 @@ Esc        Back out of the garage or exit the bench
 Alt+F4     Quit, including from the garage
 
 Use the left key in each pair to decrease and the right to
-increase. The throttle latch also works on keyboard servers
-that send brief presses in place of held keys.
+increase. If your keyboard server sends only brief presses,
+use F for a full-throttle pull. The two-pedal test needs held
+keys because S releases the latch.
 
 Keys   ENGINE          SOUND                CAR
 1 / 2  Cylinders       Firing pattern       Weight in 100 kg
@@ -59,8 +94,11 @@ Keys   ENGINE          SOUND                CAR
 9 / 0  Flywheel        Whine
 
 On CAR, go below 500 kg for the original DYNO roller. Factory
-cars weigh 1400 kg. Performance edits clear BEST and keep the
-previous finish for comparison. Results are toy estimates.
+cars weigh 1400 kg and start with traction control off.
+Changing TC, weight or engine performance clears BEST and
+keeps your previous finish as LAST. Try F4 then 3 for the
+Twin Cam Four. In first gear at full throttle, the simulated
+0-60 takes 9.43 s at 1400 kg and 6.68 s at 1000 kg.
 
 GARAGE
 ------
@@ -70,6 +108,9 @@ after a personal best if you want to keep the time.
 
 The garage uses the DOS REV88-1.ENG through REV88-8.ENG format
 in the W16 launch directory. Copy your files into free slots.
+Version 1 and 2 files still load. Older vehicle times become
+LAST on recall. DYNO records keep their BEST. Manual saves
+write version 3 with weight, TC setting and best time.
 The Tandy mix travels with each saved build. W16 uses one
 broker route at a time. Units and mute are saved separately
 in REV88.W16 on normal exit. DOS REV88.CFG stays untouched.
@@ -81,9 +122,10 @@ previous preference file during replacement.
 DISPLAY AND SOUND
 -----------------
 Use W16's normal display configuration. REV/88 never sets
-a video mode. Esc or Alt+F4 returns you to ELKS. For a
-Tandy, check the W16 video memory reservation instructions
-before starting the graphics server.
+a video mode. F7 uses pre-rendered animation frames. Esc
+or Alt+F4 returns you to ELKS. On a Tandy, check the W16
+video memory reservation instructions before starting the
+graphics server.
 
 If W16 runs out of conventional RAM, see its memory notes.
 At a regular ELKS login prompt, log in, change to the game
@@ -92,8 +134,15 @@ directory and try this from the shell to free the shell's RAM
     exec w16 revw16.exe
 
 This replaces the shell. Expect to log in again after exit.
-On low-memory systems give the first screen and garage
-redraws extra time.
+Keep REVW16.EXE accessible. F7 swaps the two art banks on
+disk when you change views. On low-memory machines give
+repaints extra time. The same exec trick works with w16p4.
+A full disk, a read-only directory or too little RAM for
+W16's file routines can cause a DISK ERROR in the garage.
+Stock W16 groups 2x2 camera pixels to reduce drawing work.
+W16P4 keeps all 320x182 camera pixels. Smoke and large
+movements take longer to paint than an idle puff. The main
+controls and instruments keep their full detail on both.
 
 Audio is experimental and needs a compatible W16SFX build
 of W16 plus its native helper. Choose the device in the host.
@@ -102,6 +151,12 @@ Select W16_SFX=26k on real-mode PC-98 with the matching
 optional W16 sound broker and PC-98 Nano-X server. It has no
 direct hardware fallback. The published W16 runtime alone
 does not provide this interface. Start with the volume low.
+
+On PC-98 26K the three FM voices carry the exhaust bank,
+its harmonics and the compressor. The SSG adds starter
+noise, intake, shifts and valve bursts. Try F4 then 2 for
+the Turbo Six. Build boost and lift off W. Compare hiss
+and flutter with 7/8 on SOUND.
 
 W16 installation and display options
 https://github.com/astrobleem/elks-w16
