@@ -3,11 +3,15 @@
 #include "lt_tick_dos.h"
 #include "lt_keys_dos.h"
 #include "builds.h"
+#include "sb.h"
+#ifdef PC_GRAPHICS
+#include "pcgfx.h"
+#endif
 
 static Motor live;
 static volatile unsigned frame;
 static volatile int quit, request;
-static int demo;
+static int demo, native_quiet;
 
 /* IRQ1 records short taps and suppresses typematic repeats. The Tandy
    1000's cursor keys differ from the PC keypad and the AT gray arrows. */
@@ -24,16 +28,23 @@ static int read_keys(void)
         memset(repeat, 0, sizeof(repeat));
         return 0;
     }
-    /* Repeat tuning controls at a fixed rate, independently of BIOS
-       typematic. Taps take one step. The five pairs run from 1 to 0. */
-    for (i = 0; i < 14; ++i) {
-        int scan = i < 12 ? i + 2 : 0x2c + i - 12;
-        if (!HELD(scan)) repeat[i] = 0;
-        else if (PRESS(scan) || !repeat[i]) {
-            motor_tune(&live, i);
-            repeat[i] = PRESS(scan) ? 21 : 4;
-        } else --repeat[i];
+    /* Skip the repeat loop on ordinary pulls. Scans 02h..0Dh cover
+       1 through =, and 2Ch..2Dh cover Z and X. A new press always
+       restarts its delay even if the previous release was skipped. */
+    if (((k.held[0] | k.pressed[0]) & 0xfc) ||
+        ((k.held[1] | k.pressed[1]) & 0x3f) ||
+        ((k.held[5] | k.pressed[5]) & 0x30)) {
+        for (i = 0; i < 14; ++i) {
+            int scan = i < 12 ? i + 2 : 0x2c + i - 12;
+            if (!HELD(scan)) repeat[i] = 0;
+            else if (PRESS(scan) || !repeat[i]) {
+                motor_tune(&live, i);
+                repeat[i] = PRESS(scan) ? 21 : 4;
+            } else --repeat[i];
+        }
     }
+    if (card_type && PRESS(0x18)) live.card = (live.card+1)%3; /* O */
+    if (PRESS(0x16)) live.metric ^= 1;  /* U */
     if (PRESS(0x0f)) live.page ^= 1;     /* Tab */
     if (PRESS(0x17)) motor_tune(&live,14); /* I */
     if (PRESS(0x21)) keys |= HOLD;
@@ -68,7 +79,20 @@ static void tick(void *unused)
         keys = demo_keys(live.ticks) | (keys & (MIX | MUTE));
     }
     motor_step(&live, keys);
-    voice(&live);
+    if (card_type) card_play(&live);
+    /* Silence native outputs once when switching to the card alone. */
+    if (live.card==1) {
+        if (!native_quiet) {
+            int muted=live.muted;
+            live.muted=1;
+            voice(&live);
+            live.muted=muted;
+            native_quiet=1;
+        }
+    } else {
+        voice(&live);
+        native_quiet=0;
+    }
     ++frame;
 }
 
@@ -79,30 +103,51 @@ int main(int argc, char **argv)
     unsigned long late = 0;
     unsigned since = 0;
     int notice = 0;
-    int ok, i, twin = 0;
+    int ok, i, option = 0, sound = 0, active = 0, metric = 0;
     for (i=1; i<argc; ++i) {
         if (stricmp(argv[i], "/demo") == 0) demo = 1;
-#ifndef PC_ONLY
-        else if (stricmp(argv[i], "/twin") == 0) twin = 1;
+        else if (!stricmp(argv[i], "/sb")) sound = SOUND_BLASTER;
+        else if (!stricmp(argv[i], "/fm")) sound = FM_ONLY;
+        else if (!stricmp(argv[i], "/kmh")) metric = 1;
+#ifdef PC_GRAPHICS
+        else if (!stricmp(argv[i], "/cga")) option = CGA;
+        else if (!stricmp(argv[i], "/ega")) option = EGA;
+        else if (!stricmp(argv[i], "/vga")) option = VGA;
+#elif !defined(PC_ONLY)
+        else if (stricmp(argv[i], "/twin") == 0) option = 1;
 #endif
         else {
-#ifdef PC_ONLY
+#ifdef PC_GRAPHICS
+            puts("REVGA [/CGA | /EGA | /VGA] [/DEMO] - default is auto");
+#elif defined(PC_ONLY)
             puts("REVPC [/DEMO]  - color text and PC speaker");
 #else
             puts("REV [/DEMO] [/TWIN]  - Tandy mode 9 and PSG at C0h");
             puts("/TWIN requires a second PSG enabled on PicoMEM at 2C0h.");
 #endif
+            puts("  /KMH   Start in km/h. U switches units.");
+            puts("  /SB    Sound Blaster FM and digital effects via BLASTER.");
+            puts("  /FM    AdLib-compatible FM only. O cycles the output.");
             return 1;
         }
     }
-    if (!panel_open(twin)) {
+    if (!panel_open(option)) {
         puts("REV 88   Required video mode unavailable. Check the README.");
         return 1;
     }
     motor_init(&live);
-    motor_measure(&live);
-    panel_draw(&live);
+    live.metric=metric;
+    card_open(sound);
+    live.card=card_type ? 1 : 0;
+#ifndef PC_ONLY
+    if (card_type && option) live.card=2;
+#endif
     for (;;) {
+        card_resume();
+        native_quiet=1;
+        active=card_type;
+        motor_measure(&live);
+        panel_draw(&live);
         if (ltkb_open(0) != LTKB_OK) {
             ok = 0;
             break;
@@ -134,6 +179,8 @@ int main(int argc, char **argv)
         ok = !lttk_faults();
         if (lttk_close() != LTTK_OK) ok = 0;
         if (ltkb_close() != LTKB_OK) ok = 0;
+        active=card_type;
+        if (!card_suspend()) ok = 0;
         if (!ok || quit || !request) break;
 
         /* Restore normal BIOS keyboard and timer services before any
@@ -147,10 +194,18 @@ int main(int argc, char **argv)
         since = frame;
         notice = 1;
     }
+    if (!card_suspend()) ok = 0;
+    card_close();
     panel_close();
+    if (sound) {
+        if (!active) puts("OPL not detected. Used native sound.");
+        else if (active==FM_ONLY) puts("FM only. Digital effects inactive.");
+        else if (demo) printf("Sound Blaster FM + 8-bit DSP   samples %u\n",card_samples());
+        else puts("Sound Blaster FM + 8-bit DSP active.");
+    }
     if (demo)
         printf("REV 88   ticks %u  frames %u  late %lu  restored %d\n",
                frame, frames, late, ok);
-    if (!ok) puts("REV 88   Timer or keyboard service error.");
+    if (!ok) puts("REV 88   Timer, keyboard or audio service error.");
     return !ok;
 }

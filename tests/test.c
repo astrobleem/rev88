@@ -41,6 +41,49 @@ static void step(Motor *m, int keys, int n)
     }
 }
 
+static void speedometer(void)
+{
+    Motor m, heavy, blown;
+    int n;
+    motor_init(&m);
+    m.rpm=5800;
+    assert(!motor_speed(&m));
+    m.shaft=3400;
+    assert(motor_speed(&m)==62);
+    m.metric=1;
+    assert(motor_speed(&m)==100);
+    m.shaft=19000;
+    assert(motor_speed(&m)==559);
+    motor_init(&m);
+    step(&m,GAS,180);
+    assert(!motor_speed(&m));
+    step(&m,GAS | SHIFT_UP,165);
+    n=motor_speed(&m);
+    assert(n>0);
+    step(&m,GAS | SHIFT_UP,4);
+    assert(motor_speed(&m) >= n-1);
+    n=m.shaft;
+    step(&m,CLUTCH | GAS,20);
+    assert(m.shaft==n-40 && m.gear==2);
+    n=motor_speed(&m);
+    step(&m,NEUTRAL,4);
+    assert(motor_speed(&m) >= n-1 && !m.gear);
+    step(&m,BRAKE,170);
+    assert(!motor_speed(&m));
+
+    /* Same load and gear, independent of the free-rev flywheel. */
+    motor_init(&m);
+    step(&m,0,120);
+    heavy=blown=m;
+    heavy.flywheel=24;
+    blown.induction=2;
+    step(&m,GAS | SHIFT_UP,36);
+    step(&heavy,GAS | SHIFT_UP,36);
+    step(&blown,GAS | SHIFT_UP,36);
+    assert(heavy.shaft==m.shaft);
+    assert(motor_speed(&blown)>motor_speed(&m));
+}
+
 static void engine(int model)
 {
     Motor m;
@@ -147,6 +190,7 @@ int main(void)
         assert(lt_claim(&psg[i],1,15));
     }
     for (i=0;i<ENGINES;++i) engine(i);
+    speedometer();
     tuners();
     motor_init(&m);
     for (i=0;i<(int)DEMO_END;++i) step(&m,demo_keys(i),1);

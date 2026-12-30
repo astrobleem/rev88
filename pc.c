@@ -3,6 +3,7 @@
 #include <string.h>
 #include "speaker.h"
 #include "builds.h"
+#include "sb.h"
 
 void voice(const Motor *m)
 {
@@ -45,6 +46,7 @@ static void surround(void)
     rule(14, 7, 35, 3);
     rule(51, 7, 26, 3);
     label(4, 7, AQUA, " GEAR ");
+    label(12, 7, 0x30, " U ");
     label(29, 7, AQUA, " RPM ");
     label(55, 7, 0x30, " Z ");
     label(58, 7, AQUA, " - CUT MS + ");
@@ -268,9 +270,24 @@ void panel_draw(const Motor *m)
                                          "  SHIFT  ", "  LIMIT  " };
     static const int lamp_ink[] = {0x70, 0x60, 0x20, 0x30, 0x4f};
     int i, status = m->limiting ? 4 : m->shift ? 3 : m->state;
+    static int velocity = -1, metric = -1;
+    int speed = motor_speed(m);
     int flags = status | (m->brake << 3) | (m->clutch << 4) | (m->muted << 5)
               | (m->soft << 6) | (m->hold << 7) | (m->pops << 8);
+    static int audio=-1;
+    int route=m->muted ? 3 : m->card;
     int color = m->rpm >= m->redline - 250 ? RED : AQUA;
+    if (velocity != speed || metric != m->metric) {
+        int i;
+        velocity = speed;
+        metric = m->metric;
+        label(15,7,AQUA,metric ? "     KM/H " : "     MPH  ");
+        for (i=18;i>=16;--i) {
+            CELL(i,7)=INK(GOLD) | ('0'+speed%10);
+            speed/=10;
+            if (!speed) break;
+        }
+    }
     if (m->engine != last_engine) {
         label(21, 1, GOLD, names[m->engine]);
         last_engine = m->engine;
@@ -289,9 +306,18 @@ void panel_draw(const Motor *m)
             CELL(8 + i, 16) = i < m->throttle ? INK(AQUA) | 219 : INK(GREY) | 176;
         last_gas = m->throttle;
     }
+    if (audio != route+card_type*4) {
+        const char *s = " SPEAKER";
+        if (route==3) s="   MUTED";
+        else if (route==1) s=card_type==SOUND_BLASTER ? "SB+PCM  " : " FM ONLY";
+        else if (route==2) s=card_type==SOUND_BLASTER ? " SB + PC" : " FM + PC";
+        if (card_type) label(66,1,0x30," O ");
+        label(69,1,route ? GOLD : 7,s);
+        audio=route+card_type*4;
+    }
     if (last_lamps != flags) {
         label(56, 1, lamp_ink[status], lamps[status]);
-        label(69, 1, m->muted ? GOLD : 7, m->muted ? "   MUTED" : " SPEAKER");
+
         label(26, 16, m->brake ? 0x4f : GREY, " BRAKE ");
         label(34, 16, m->clutch ? 0x30 : GREY, " CLUTCH ");
         label(47, 16, m->soft ? AQUA : GOLD, m->soft ? " SOFT" : " HARD");

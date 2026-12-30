@@ -49,6 +49,8 @@ static void start(Motor *m)
 
 void motor_init(Motor *m)
 {
+    m->metric = 0;
+    m->card = 0;
     m->ticks = 0;
     m->muted = m->mix = 0;
     motor_preset(m, 0);
@@ -88,6 +90,15 @@ void motor_tune(Motor *m, int key)
     case 3: m->redline = adjust(m->redline,dir*100,4000,8500); break;
     case 4: m->flywheel = adjust(m->flywheel,dir,4,24); break;
     }
+}
+
+/* The roller follows gearbox output even with the clutch open. A 2 m
+   tire and 4.08:1 final drive give 34 shaft rpm per km/h, or about
+   54.718 per mph. Only the foreground display calls this function. */
+int motor_speed(const Motor *m)
+{
+    if (m->metric) return (m->shaft + 17) / 34;
+    return (int)(((long)m->shaft * 1000 + 27359L) / 54718L);
 }
 
 /* Four-stroke pulse rate = rpm * cylinders / 120. The pushrod and

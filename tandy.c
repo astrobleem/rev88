@@ -1,6 +1,7 @@
-/* REV/88, Tandy 1000 mode 9. All high-cost drawing is done at build time. */
+/* Shared packed dashboard. On Tandy it lives directly in mode 9 VRAM. */
 #include <string.h>
 #include "builds.h"
+#include "sb.h"
 #include "lt_dos_app.h"
 #include "speaker.h"
 #include "synth.h"
@@ -10,6 +11,14 @@ typedef unsigned char Byte;
 static lt_dos_app app = LT_DOS_APP_INITIALIZER;
 static Byte __far *video;
 static unsigned row[200];
+#ifdef PC_GRAPHICS
+#include "pcgfx.h"
+#define DIRTY(x,y,w,h) ga_mark(x,y,w,h)
+#define PRESENT() ga_flush()
+void voice(const Motor *m) { speaker_play(m); }
+#else
+#define DIRTY(x,y,w,h) ((void)0)
+#define PRESENT() ((void)0)
 static int twin;
 static lt_chip extra;
 static lt_u16 extra_port = 0x2c0;
@@ -29,12 +38,18 @@ void voice(const Motor *m)
     if (twin) second_bank(&extra,m);
 }
 
-int panel_open(int use_twin)
+#endif
+
+int panel_open(int option)
 {
     const Byte *r = cockpit;
     unsigned y, b, count = 0, repeats = 0;
+#ifdef PC_GRAPHICS
+    if (!ga_open(&app.screen,option)) return 0;
+    ga_mark(0,0,320,200);
+#else
     if (lt_dos_app_init(&app) != LT_DOS_APP_OK) return 0;
-    twin = use_twin;
+    twin = option;
     if (twin) {
         lt_init(&extra, lt_dos_emit, &extra_port);
         if (!lt_claim(&extra,1,15)) {
@@ -43,6 +58,7 @@ int panel_open(int use_twin)
         }
         for (b=0; b<4; ++b) lt_attenuate(&extra,1,(lt_u8)b,15,1);
     }
+#endif
     video = app.screen.pixels;
     speaker_stop();
     for (y = 0; y < 200; ++y) {
@@ -63,13 +79,18 @@ int panel_open(int use_twin)
 void panel_close(void)
 {
     speaker_stop();
+#ifdef PC_GRAPHICS
+    ga_close();
+#else
     if (twin) lt_stop(&extra,1,15);
     lt_dos_app_shutdown(&app);
+#endif
 }
 
 static void blit(int x, int y, int bytes, int h, const Byte *sprite, int index)
 {
     int i;
+    DIRTY(x,y,bytes*2,h);
     sprite += index * (bytes * h);
     while (h--) {
         Byte __far *dst = video + row[y++] + (x >> 1);
@@ -82,6 +103,7 @@ static void label(int x, int y, const char *s, int ink)
 {
     Byte mask = (Byte)(ink*17);
     int r;
+    DIRTY(x,y,6*strlen(s),5);
     while (*s) {
         const Byte *font = typeface + (*s++ - 32) * 15;
         for (r = y; r < y+5; ++r) {
@@ -182,6 +204,7 @@ static void tune(const Motor *m)
 static void gear(int n)
 {
     int i;
+    DIRTY(276,108,32,14);
     blit(242,103,11,24,gear_font,n ? n : 10);
     for (i = 0; i <= GEARS; ++i) {
         int x = i ? 278 + 12*((i-1)/2) : 290;
@@ -196,6 +219,7 @@ static void tach(int rpm, int line)
     static unsigned pos;
     unsigned upto=zone_index[line/100-40];
     int i;
+    if (pos != upto) DIRTY(94,64,134,96);
     while (pos < upto) {
         video[zones[pos].pos] = zones[pos].after;
         ++pos;
@@ -230,6 +254,7 @@ static void needle(int index, int erase)
     int length = ax > ay ? ax : ay;
     int x = 160, y = 119, err = length/2, i;
     Byte c = erase ? 0 : 12, edge = erase ? 0 : 14;
+    DIRTY((dx<0 ? 160+dx : 160)-1,(dy<0 ? 119+dy : 119)-1,ax+4,ay+4);
     for (i = 0; i <= length; ++i) {
         if (i*4 > length) {
             unsigned o = row[y] + (x>>1);
@@ -291,6 +316,7 @@ static void graph_draw(const Motor *m)
             for (x=0;x<43;++x)
                 graph[y][x] = (y%8 == 0 && x%2 == 0) ||
                               (!(y&1) && x%10 == 0) ? 0x80 : 0;
+        DIRTY(2,101,86,33);
         plot(nm_curve,peak,14);
         plot(hp_curve,peak,11);
         for (y=0; y<33; ++y) {
@@ -303,6 +329,8 @@ static void graph_draw(const Motor *m)
         last=-1;
     }
     if (j != last) {
+        if (last>=0) DIRTY(2+last,101,1,33);
+        DIRTY(2+j,101,1,33);
         for (y=0;y<33;++y) {
             Byte __far *p = video + row[101+y] + 1;
             Byte b = graph[y][j>>1];
@@ -316,12 +344,40 @@ static void graph_draw(const Motor *m)
 static void bar(int x, int y, int value, int color)
 {
     int i,j;
+#ifdef PC_GRAPHICS
+    if (ga_cga()) color=15;
+#endif
+    DIRTY(x,y,64,4);
     for (i=0; i<16; ++i) {
         Byte c = (Byte)(i<value ? color : 8);
         for (j=0; j<4; ++j) {
             Byte __far *p=video+row[y+j]+(x>>1)+i*2;
+#ifdef PC_GRAPHICS
+            if (color==15 && i>=value) c=(Byte)(j==3 ? 8 : 0);
+#endif
             *p++=(Byte)(c*17);
             *p=(Byte)(c<<4);
+        }
+    }
+}
+
+static void speed(const Motor *m)
+{
+    static int last=-1, metric=-1;
+    int n = motor_speed(m);
+    if (metric != m->metric) {
+        metric = m->metric;
+        label(58,139,metric ? "KM/H" : "MPH ",11);
+    }
+    if (last != n) {
+        int i, before = last;
+        last = n;
+        for (i=0;i<3;++i) {
+            int digit = i && !n ? 11 : n%10;
+            if (before<0 || (i && !before ? 11 : before%10) != digit)
+                blit(42-10*i,136,4,10,rpm_font,digit);
+            n /= 10;
+            if (before>0) before /= 10;
         }
     }
 }
@@ -330,10 +386,17 @@ static void switches(const Motor *m)
 {
     static const char *const engines[] = {"PUSHROD ","INLINE  ","TWIN CAM"};
     static const char *const intake[] = {"NATURAL  ","TURBO    ","SUPERCHG "};
+#ifndef PC_GRAPHICS
     static const char *const sounds[] = {"PSG + PC ","PSG      ","SPEAKER  ","MUTED    "};
+#endif
     static int engine=-1,ind=-1,boost=-1,psi=-1,cut=-1,soft=-1;
     static int pops=-1,hold=-1,mix=-1;
+#ifdef PC_GRAPHICS
+    int output = m->muted ? 3 : 2;
+#else
     int output = m->muted ? 3 : m->mix;
+#endif
+    if (!m->muted && m->card) output=4 + m->card + 3*card_type + m->mix*10;
     if (engine != m->engine) label(254,63,engines[engine=m->engine],15);
     if (ind != m->induction) label(254,74,intake[ind=m->induction],11);
     if (psi != m->psi) number(280,84,psi=m->psi,2,15);
@@ -361,8 +424,35 @@ static void switches(const Motor *m)
         label(18,160,"HOLD",hold ? 10 : 8);
     }
     if (mix!=output) {
-        const char *s = sounds[output];
+#ifdef PC_GRAPHICS
+        const char *s = m->muted ? "MUTED    " : "SPEAKER  ";
+        lt_gfx_rect(&app.screen,238,159,249,166,0);
+        DIRTY(238,159,11,7);
+#else
+        const char *s = sounds[m->muted ? 3 : m->mix];
         if (twin && output<2) s = output ? "TWIN PSG " : "TWIN + PC";
+#endif
+        if (card_type) {
+            lt_gfx_rect(&app.screen,238,159,248,166,3);
+            DIRTY(238,159,10,7);
+            label(240,160,"O",15);
+            if (output>3) {
+                if (m->card==1) s=card_type==FM_ONLY ? "FM ONLY  " : "SB FM+PCM";
+                else {
+#ifdef PC_GRAPHICS
+                    s=card_type==FM_ONLY ? "FM + PC  " : "SB + PC  ";
+#else
+                    static const char *const combos[] = {
+                        "FM+PSG+PC","FM + PSG ","FM + PC  ","FM+2P+PC ","FM + 2PSG",
+                        "SB+PSG+PC","SB + PSG ","SB + PC  ","SB+2P+PC ","SB + 2PSG"
+                    };
+                    int k=m->mix;
+                    if (twin && k<2) k+=3;
+                    s=combos[k+(card_type==FM_ONLY ? 0 : 5)];
+#endif
+                }
+            }
+        }
         label(254,160,s,output==3 ? 12 : 11);
         mix = output;
     }
@@ -391,7 +481,9 @@ void panel_draw(const Motor *m)
     if (nm!=m->nm) number(28,92,nm=m->nm,4,14);
     switches(m);
     graph_draw(m);
+    speed(m);
     tune(m);
+    PRESENT();
 }
 
 /* Back up only the covered section, so the dirty gauges, sprites and
@@ -405,6 +497,7 @@ void garage_panel(int show)
         if (show) _fmemcpy(saved[y],p,150);
         else _fmemcpy(p,saved[y],150);
     }
+    DIRTY(10,24,300,152);
     if (show) {
         lt_gfx_rect(&app.screen,10,24,310,176,0);
         lt_gfx_rect(&app.screen,10,24,310,25,3);
@@ -413,7 +506,7 @@ void garage_panel(int show)
         lt_gfx_rect(&app.screen,309,25,310,175,3);
         lt_gfx_rect(&app.screen,12,26,308,27,11);
         lt_gfx_rect(&app.screen,12,173,308,174,11);
-    }
+    } else PRESENT();
 }
 
 void garage_text(int col, int line, const char *s, int color)
@@ -436,4 +529,6 @@ void garage_notice(const char *s)
         for (y=0; y<7; ++y) _fmemcpy(video+row[189+y],keys[y],160);
         visible = 0;
     }
+    DIRTY(0,189,320,7);
+    PRESENT();
 }

@@ -6,7 +6,7 @@ import sys
 root = Path(__file__).resolve().parent
 out = root / "build"
 out.mkdir(exist_ok=True)
-base = ["main", "motor", "builds", "factory", "garage", "dyno", "speaker", "libtandy/src/lt_keys",
+base = ["main", "motor", "fm", "sb", "builds", "factory", "garage", "dyno", "speaker", "libtandy/src/lt_keys",
         "libtandy/adapters/lt_keys_dos", "libtandy/adapters/lt_tick_dos"]
 tandy = ["tandy", "synth", "libtandy/src/lt_chip", "libtandy/src/lt_gfx",
          "libtandy/adapters/lt_dos", "libtandy/adapters/lt_dos_app",
@@ -20,6 +20,10 @@ def build(name, files, options):
     print(name, (out / name).stat().st_size, "bytes", flush=True)
 
 if __name__ == "__main__":
+    subprocess.run([sys.executable, "tools/effects.py"], cwd=root, check=True)
     build("REVPC.EXE", ["pc"], ["-dPC_ONLY"])
     subprocess.run([sys.executable, "tools/dash.py"], cwd=root, check=True)
     build("REV.EXE", tandy, [])
+    build("REVGA.EXE", ["tandy", "pcgfx", "libtandy/src/lt_gfx",
+          "libtandy/adapters/lt_dos", "libtandy/adapters/lt_dos_app_dos"],
+          ["-dPC_ONLY", "-dPC_GRAPHICS"])
