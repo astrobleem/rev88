@@ -113,6 +113,15 @@ static void key_down(HWND w,unsigned key)
     }
 }
 
+/* Drawing can consume multiple host timer periods on 8088. Refresh only
+   while a bounded tile of actual rendering has completed. Do not advance
+   physics twice, replay missed frames, or extend the native watchdog. */
+void window_audio_progress(void)
+{
+    if (ready && !paused && !in_garage && !closing)
+        audio_update(&live,GetTickCount());
+}
+
 static void advance(void)
 {
     DWORD now=GetTickCount(), ms=now-last;

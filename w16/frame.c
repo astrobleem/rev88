@@ -97,7 +97,7 @@ static void psg_frame(SoundFrame *f,int device,const Motor *m)
     }
     f->reg[6]=chip.noise;
     f->reg[7]=chip.attenuation[3];
-    if (device==ADLIB && chip.noise==3) {
+    if ((device==ADLIB || device==PC98_26K) && chip.noise==3) {
         /* FM interprets PSG noise as a metallic hit. Render periodic
            exhaust as a sustained harmonic and keep white-noise effects. */
         int hz=3*motor_pitch(m);

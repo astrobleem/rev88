@@ -2,7 +2,7 @@
 #define REV88_FRAME_H
 #include "motor.h"
 
-enum { NONE, TANDY, ADLIB, SPEAKER };
+enum { NONE, TANDY, ADLIB, SPEAKER, PC98_26K };
 
 /* W16SFX / Wonderland SFXWIRE.H. Must stay in the guest's DGROUP.
    Each pair is a period (or noise mode) and attenuation. */

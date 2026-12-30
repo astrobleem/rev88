@@ -179,7 +179,7 @@ static void continuous(void)
 
 int main(void)
 {
-    static const char *const names[]={"NO AUDIO","TANDY PSG","ADLIB FM","SPEAKER"};
+    static const char *const names[]={"NO AUDIO","TANDY PSG","ADLIB FM","SPEAKER","PC98 26K"};
     int slot;
     route=1;
     unavailable();  /* Missing module. */
@@ -188,10 +188,10 @@ int main(void)
     omit=0;
     route=0;
     unavailable();  /* Device busy. */
-    route=4;
+    route=5;
     unavailable();  /* Unknown device. */
     assert(releases==1);
-    for (route=1;route<=3;route++) {
+    for (route=1;route<=4;route++) {
         audio_open();
         assert(owns && !last.cue && !strcmp(audio_name(),names[route]));
         for (slot=1;slot<=SLOT_COUNT;slot++) run(slot);
@@ -216,11 +216,11 @@ int main(void)
     }
     assert(!owns && !strcmp(audio_name(),"NO AUDIO"));
     audio_close();
-    assert(releases==5);
+    assert(releases==6);
 #ifdef WONDERLAND_TEST
     assert(fm_writes && speaker_tones);
     puts("Wonderland frame validator, AdLib renderer and speaker mapping passed.");
 #endif
-    puts("W16 broker detection, frame bounds, three voices and mute paths passed.");
+    puts("W16 broker detection, frame bounds, four backends and mute paths passed.");
     return 0;
 }

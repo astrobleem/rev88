@@ -19,6 +19,7 @@ const char *audio_name(void)
     case TANDY: return "TANDY PSG";
     case ADLIB: return "ADLIB FM";
     case SPEAKER: return "SPEAKER";
+    case PC98_26K: return "PC98 26K";
     default: return "NO AUDIO";
     }
 }
@@ -65,7 +66,7 @@ void audio_open(void)
     send_frame=(FrameProc)GetProcAddress(module,"Frame");
     release=(ReleaseProc)GetProcAddress(module,"Release");
     if (acquire && send_frame && release) backend=acquire();
-    if (!backend || backend>SPEAKER) {
+    if (!backend || backend>PC98_26K) {
         unbind();
         return;
     }

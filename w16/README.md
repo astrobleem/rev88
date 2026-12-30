@@ -7,7 +7,8 @@ Nano-X server, copy `revw16.exe` to a writable directory and run
 [PLAY.TXT](PLAY.TXT) for the keys, save slots and a first run.
 
 **The public W16 v0.1.3 release is silent.** Expect `NO AUDIO` unless the
-development W16SFX broker and its native helper are available. No W16 source
+[optional W16SFX broker branch](https://github.com/astrobleem/elks-w16/tree/rev88-26k-sfx)
+and its native helper are available. No W16 source
 changes are needed for the bench, timing, tuning or garage.
 
 ## Build and check
@@ -102,7 +103,12 @@ before using the onboard Tandy server.
 
 The interface follows Wonderland's PINBALL.C, SFXWIRE.H, SFXPLAY.H and
 SFXALT.H. The initial host patch was used as a protocol reference only.
-Neither it nor a native helper is part of this distribution.
+Neither it nor a native helper is part of this distribution. The optional
+W16 branch above includes the typed broker and helper source. In real mode,
+install the matching helper at `/lib/w16/w16snd` and set `W16_SFX=tandy`,
+`adlib`, `speaker` or `26k` for the appropriate idle device. On PC-98 use
+the branch’s matched PC-98 Nano-X server and `W16_SFX=26k`; see its
+build guide for the compact boot profile. No audio is bundled with REV/88.
 
 * [audio.c](audio.c) resolves `Acquire`, `Frame` and `Release` by name on
   an existing W16SFX module. No static SOUND or W16SFX import is required.
@@ -111,7 +117,9 @@ Neither it nor a native helper is part of this distribution.
   ends the lease without a retry loop.
 * [frame.c](frame.c) has no Windows calls. It uses the libtandy register
   shadow for PSG, translates periodic exhaust into a sustained tone for
-  the AdLib mapping and selects a single exhaust voice for the PC speaker.
+  the AdLib and PC-98 26K mappings and selects a single exhaust voice for
+  the PC speaker. The PC-98 native helper uses three YM2203 FM voices
+  and SSG noise for mechanical effects.
   Only one route is active. Twin PSG, simultaneous speaker mixing and
   Sound Blaster PCM remain DOS features. The guest never touches ports,
   interrupts or the hardware timer.
@@ -126,6 +134,15 @@ Neither it nor a native helper is part of this distribution.
   when active. Shutdown also releases the lease. Explicit silence can
   bypass the active-frame rate limit. The helper must independently
   silence the device on timeout or lost ownership.
+
+### Native PC-98 result
+
+The combined faster renderer and 26K route were tested in DOSBox-X
+PC-9801 real-mode ELKS, with 640×400×16 Nano-X and XMS off. Throttle,
+redline, mute, resume and Esc all worked; actual captured engine audio
+was silent while muted and after exit. The helper received 848 frames,
+with zero write failures or watchdog expiries; W16 returned code 0.
+Physical PC-98 testing is not claimed.
 
 ### Silent probe results
 

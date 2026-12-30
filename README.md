@@ -82,7 +82,10 @@ With [W16](https://github.com/astrobleem/elks-w16) installed, run
 
 The bench shares the DOS engine model, tuning controls, 0–60 timer, Oval
 and garage format. **Stock W16 v0.1.3 runs silently.** Experimental audio
-requires a compatible W16SFX development host and its native helper.
+requires the optional [W16SFX development branch](https://github.com/astrobleem/elks-w16/tree/rev88-26k-sfx)
+and its native helper. It supports Tandy PSG, AdLib FM, PC speaker and
+PC-98 26/K FM; the PC-98 dashboard was verified with the 640×400 Nano-X
+server in a real-mode ELKS emulator. Set `W16_SFX=26k` on PC-98.
 See the [ELKS build and testing guide](w16/README.md) and
 [W16 key reference](w16/PLAY.TXT).
 

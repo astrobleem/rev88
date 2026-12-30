@@ -55,59 +55,114 @@ void window_mark(int x,int y,int w,int h)
 }
 
 
-static void scan(HDC dc,int y,int x,Byte *old,int same)
+/* Coalesce identical opaque spans across consecutive rows of a dirty tile.
+   At most one active span per left coordinate; no image-sized buffer. */
+typedef struct { Byte end, ink, top; } Span;
+
+static void emit(HDC dc,int x,int y,int left,Span *s)
 {
-    const Byte *line=pixels+(y&3)*8192U+(y>>2)*160+(x>>1);
-    int end=x+16;
     RECT r;
-    int ink=-1;
-    r.top=ymap[y];
-    r.bottom=ymap[y+1];
-    while (x<end) {
-        int i;
-        Byte b=*line++, was=*old;
-        *old++=b;
-        if (same && b==was && ink<0) {
-            x+=2;
-            continue;
+    r.left=(x+left)*sx;
+    r.right=(x+s->end)*sx;
+    r.top=ymap[s->top];
+    r.bottom=ymap[y];
+    FillRect(dc,&r,brush[s->ink]);
+    s->end=0;
+}
+
+static void span(HDC dc,int x,int y,int left,int right,int ink,
+                 Span *active,unsigned *seen)
+{
+    Span *s=active+left;
+    *seen|=1U<<left;
+    if(s->end==right && s->ink==ink) return;
+    if(s->end) emit(dc,x,y,left,s);
+    s->end=(Byte)right;
+    s->ink=(Byte)ink;
+    s->top=(Byte)y;
+}
+
+static void tile(HDC dc,int y,int x,Byte *old,int same,int cleared)
+{
+    Span active[16];
+    int i,j;
+    memset(active,0,sizeof(active));
+    for(j=y;j<y+8;j++) {
+        const Byte *line=pixels+(j&3)*8192U+(j>>2)*160+(x>>1);
+        int pos=0,left=0,ink=-1;
+        unsigned seen=0;
+        while(pos<16) {
+            Byte b=*line++,was=*old;
+            *old++=b;
+            if(same && b==was && ink<0) {
+                pos+=2;
+                continue;
+            }
+            for(i=0;i<2;i++,pos++) {
+                int c;
+                if(same && !((b^was)&0xf0)) c=-1;
+                else {
+                    c=b>>4;
+                    if(mono) c=c==0 || c==1 || c==3 ? 0 : 15;
+                    if(cleared && !c) c=-1;
+                }
+                if(c!=ink) {
+                    if(ink>=0) span(dc,x,j,left,pos,ink,active,&seen);
+                    left=pos;
+                    ink=c;
+                }
+                b<<=4;
+                was<<=4;
+            }
         }
-        for (i=0;i<2;i++,x++) {
-            int c;
-            if (same && !((b^was)&0xf0)) c=-1;
-            else {
-                c=b>>4;
-                if (mono) c=c==0 || c==1 || c==3 ? 0 : 15;
-            }
-            if (c!=ink) {
-                r.right=x*sx;
-                if (ink>=0) FillRect(dc,&r,brush[ink]);
-                r.left=r.right;
-                ink=c;
-            }
-            b<<=4;
-            was<<=4;
+        if(ink>=0) span(dc,x,j,left,pos,ink,active,&seen);
+        for(i=0;i<16;i++) {
+            if(active[i].end && !(seen&1)) emit(dc,x,j,i,&active[i]);
+            seen>>=1;
         }
     }
-    if (ink>=0) {
-        r.right=x*sx;
-        FillRect(dc,&r,brush[ink]);
-    }
+    for(i=0;i<16;i++) if(active[i].end) emit(dc,x,j,i,&active[i]);
 }
 
 static void render(HDC dc)
 {
-    int row;
+    int row,cleared=0;
+    RECT bg;
+    /* A complete opaque invalidation may use one clipped black fill.
+       Keep ordinary partial/delta redraws unchanged. */
+    for(row=0;row<25 && damage[row]==0xfffffUL;row++);
+    if(row==25) {
+        bg.left=bg.top=0;
+        bg.right=320*sx;
+        bg.bottom=ymap[200];
+        cleared=FillRect(dc,&bg,brush[0]);
+        if(cleared) window_audio_progress();
+    }
     for (row=0;row<25;row++) {
         DWORD mask=damage[row];
-        int col=0;
+        int col=0, skip=0;
         while (mask) {
             if (mask&1) {
                 unsigned tag=row*20+col+1;
-                int slot=(row*11+col)&63, i;
-                int same=!repaint && cache[slot].tag==tag;
-                for (i=0;i<8;i++)
-                    scan(dc,row*8+i,col*16,cache[slot].bytes[i],same);
+                int slot=(row*11+col)&63, same;
+                /* At least four complete cache misses in a horizontal band
+                   can be cleared together without disturbing a cached tile. */
+                if(!cleared && !skip && (mask&15)==15 && col<=16 &&
+                   cache[slot].tag!=tag &&
+                   cache[(slot+1)&63].tag!=tag+1 &&
+                   cache[(slot+2)&63].tag!=tag+2 &&
+                   cache[(slot+3)&63].tag!=tag+3) {
+                    bg.left=col*16*sx;
+                    bg.right=(col+4)*16*sx;
+                    bg.top=ymap[row*8];
+                    bg.bottom=ymap[row*8+8];
+                    if(FillRect(dc,&bg,brush[0])) skip=4;
+                }
+                same=!cleared && !skip && !repaint && cache[slot].tag==tag;
+                tile(dc,row*8,col*16,&cache[slot].bytes[0][0],same,cleared||skip);
+                if(skip) --skip;
                 cache[slot].tag=tag;
+                window_audio_progress();
             }
             ++col;
             mask>>=1;

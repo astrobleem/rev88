@@ -97,7 +97,9 @@ redraws extra time.
 
 Audio is experimental and needs a compatible W16SFX build
 of W16 plus its native helper. Choose the device in the host.
-The guest accepts Tandy PSG, AdLib or PC speaker. It has no
+The guest accepts Tandy PSG, AdLib, PC speaker or PC98 26K.
+Select W16_SFX=26k on real-mode PC-98 with the matching
+optional W16 sound broker and PC-98 Nano-X server. It has no
 direct hardware fallback. The published W16 runtime alone
 does not provide this interface. Start with the volume low.
 
