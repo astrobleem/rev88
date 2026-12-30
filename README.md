@@ -89,6 +89,11 @@ coprocessor is required.
 All three dashboards share the engine, garage, vehicle and timing controls.
 Graphics modes have the detailed instruments and live dyno plot.
 
+<p align="center">
+  <img src="docs/screenshots/tandy.png" alt="REV/88 oval and 0–60 timing on the 320×200 Tandy 1000 dashboard" width="640"><br>
+  <sub>Actual Tandy 1000 mode 9 gameplay captured in DOSBox-X, enlarged 2× without filtering.</sub>
+</p>
+
 | Sound hardware | How to select |
 | :--- | :--- |
 | PC speaker | Default on color PCs |
