@@ -55,6 +55,7 @@ static void speedometer(void)
     m.shaft=19000;
     assert(motor_speed(&m)==559);
     motor_init(&m);
+    m.mass=0;
     step(&m,GAS,180);
     assert(!motor_speed(&m));
     step(&m,GAS | SHIFT_UP,165);
@@ -92,6 +93,7 @@ static void engine(int model)
     for (i=0; i<model; ++i) step(&m,SWAP,1);
     step(&m,0,60);
     assert(m.state==RUN && !m.gear && m.engine==model);
+    m.mass=0;  /* Regression test for the original unloaded roller. */
     assert(m.rpm >= m.idle-25 && m.rpm <= m.idle+25);
     for (i=0; !m.cut && i<120; ++i) step(&m,GAS,1);
     assert(m.limiting && m.cut && !m.shaft);

@@ -34,10 +34,14 @@ void motor_preset(Motor *m, int engine)
     m->bov = 2;
     m->whine = engine == 0 ? 3 : 4;
     m->page = 0;
+    m->mass = STOCK_KG;
+    m->best = 0;
 }
 
 static void start(Motor *m)
 {
+    track_reset(m);
+    m->fraction = 0;
     m->state = CRANK;
     m->starter = 29;
     m->gear = m->shaft = m->rpm = m->throttle = 0;
@@ -49,6 +53,8 @@ static void start(Motor *m)
 
 void motor_init(Motor *m)
 {
+    m->oval = m->last = m->finished = 0;
+    m->mic = 1;
     m->metric = 0;
     m->card = 0;
     m->ticks = 0;
@@ -65,30 +71,53 @@ static int adjust(int value, int delta, int min, int max)
     return value;
 }
 
+void motor_stage(Motor *m)
+{
+    start(m);
+    m->state=RUN;
+    m->starter=0;
+    m->rpm=m->idle;
+    m->gear=1;
+}
+
 void motor_tune(Motor *m, int key)
 {
     int dir = (key & 1) ? 1 : -1;
+    int *setting, value;
     if (key == 14) {
-        m->induction = (m->induction + 1) % 3;
-        m->boost = m->vent = m->spool = 0;
+        setting=&m->induction;
+        value=(m->induction + 1) % 3;
+        m->boost=m->vent=m->spool=0;
     } else if (key >= 12) {
-        m->cut_ticks = adjust(m->cut_ticks,dir,2,9);
+        setting=&m->cut_ticks;
+        value=adjust(*setting,dir,2,9);
     } else if (key >= 10) {
-        m->psi = adjust(m->psi,dir,0,20);
+        setting=&m->psi;
+        value=adjust(*setting,dir,0,20);
+    } else if (m->page==VEHICLE) {
+        if (key>1) return;
+        setting=&m->mass;
+        value=adjust(*setting,dir*100,0,3000);
+        if (value<500) value=dir<0 ? 0 : 500;
     } else if (m->page) {
         switch (key / 2) {
-        case 0: m->firing = adjust(m->firing,dir,0,2); break;
-        case 1: m->exhaust = adjust(m->exhaust,dir,0,5); break;
-        case 2: m->lag = adjust(m->lag,dir,0,5); break;
-        case 3: m->bov = adjust(m->bov,dir,0,2); break;
-        case 4: m->whine = adjust(m->whine,dir,0,5); break;
+        case 0: m->firing = adjust(m->firing,dir,0,2); return;
+        case 1: m->exhaust = adjust(m->exhaust,dir,0,5); return;
+        case 2: setting=&m->lag; value=adjust(*setting,dir,0,5); break;
+        case 3: m->bov = adjust(m->bov,dir,0,2); return;
+        default: m->whine = adjust(m->whine,dir,0,5); return;
         }
     } else switch (key / 2) {
-    case 0: m->cylinders = adjust(m->cylinders,dir,1,12); break;
-    case 1: m->torque = adjust(m->torque,dir*25,100,700); break;
-    case 2: m->idle = adjust(m->idle,dir*50,600,1600); break;
-    case 3: m->redline = adjust(m->redline,dir*100,4000,8500); break;
-    case 4: m->flywheel = adjust(m->flywheel,dir,4,24); break;
+    case 0: setting=&m->cylinders; value=adjust(*setting,dir,1,12); break;
+    case 1: setting=&m->torque; value=adjust(*setting,dir*25,100,700); break;
+    case 2: setting=&m->idle; value=adjust(*setting,dir*50,600,1600); break;
+    case 3: setting=&m->redline; value=adjust(*setting,dir*100,4000,8500); break;
+    default: setting=&m->flywheel; value=adjust(*setting,dir,4,24); break;
+    }
+    if (*setting!=value) {
+        *setting=value;
+        m->fraction=0;
+        track_edit(m);
     }
 }
 
@@ -106,8 +135,8 @@ int motor_speed(const Motor *m)
 int motor_pitch(const Motor *m)
 {
     int rate = (m->rpm / 12) * m->cylinders;
-    if (m->engine == 2) return 12 + rate / 10;
-    return 16 + rate / 20 + m->boost / 4;
+    int hz=m->engine==2 ? 12+rate/10 : 16+rate/20+m->boost/4;
+    return track_hz(m,hz);
 }
 
 /* Two small products instead of a long multiply in the timer. */
@@ -152,7 +181,7 @@ static void induction(Motor *m)
 
 void motor_step(Motor *m, int keys)
 {
-    int gas, engaged, drive, accel, target, load, rpm, full;
+    int gas, engaged, drive, accel, target, load, rpm, full, before;
     ++m->ticks;
     if (keys & MUTE) m->muted = !m->muted;
     if (keys & MIX) m->mix = (m->mix + 1) % 3;
@@ -164,7 +193,7 @@ void motor_step(Motor *m, int keys)
         start(m);
         if (!restart) m->state = OFF;
     }
-    if (keys & HARD_SOFT) { m->soft ^= 1; m->cut = 0; }
+    if (keys & HARD_SOFT) { m->soft ^= 1; m->cut = 0; track_edit(m); }
     if (keys & POPS) { m->pops ^= 1; m->pop = 0; }
     if (m->state == OFF) return;
     if (keys & HOLD) m->hold ^= 1;
@@ -201,15 +230,30 @@ void motor_step(Motor *m, int keys)
     full = motor_curve(m,m->rpm,m->boost);
     load = (full * drive) >> 4;
     rpm = m->rpm;
-    /* Roller inertia. Spinning the roller stores revs across a shift.
-       The clutch slips on launch and disengages automatically to shift. */
-    accel = -2;
-    if (engaged) {
-        accel += ((load / 8) * ratios[m->gear]) >> 7;
-        if (!drive) accel -= 8;
-        if (m->cut) accel -= 20;
+    before=m->shaft;
+    if (m->mass) {
+        /* Tractive force in newtons, including final drive and losses.
+           122.4 shaft RPM per m/s at 60 Hz gives approximately 2 RPM
+           per tick per m/s^2. Retain the division remainder so even a
+           heavy car coasts and accelerates smoothly on an 8088. */
+        int v=m->shaft/122, divisor=m->mass/2;
+        int force=engaged ? 11*coupled(load,m->gear) : 0;
+        force-=m->mass/8 + v*v/3;
+        if (engaged && !drive) force-=180;
+        force+=m->fraction;
+        accel=force/divisor;
+        m->fraction=force-accel*divisor;
+        if (m->brake) accel-=22;
+    } else {
+        /* Original unloaded roller. */
+        accel = -2;
+        if (engaged) {
+            accel += ((load / 8) * ratios[m->gear]) >> 7;
+            if (!drive) accel -= 8;
+            if (m->cut) accel -= 20;
+        }
+        if (m->brake) accel -= 130;
     }
-    if (m->brake) accel -= 130;
     m->shaft = adjust(m->shaft,accel,0,19000);
     if (engaged) {
         target = coupled(m->shaft,m->gear);
@@ -229,6 +273,8 @@ void motor_step(Motor *m, int keys)
         if (m->brake) loss += 1150;
         rpm += (force-loss) / m->flywheel;
     }
+    if (!m->shaft && m->fraction<0) m->fraction=0;
+    track_step(m,before);
     if (rpm <= m->idle + 32 && !drive) {
         target = m->idle + ((m->ticks & 16) ? 21 : -18);
         rpm = chase(m->rpm, target, 45, 60);

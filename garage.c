@@ -47,15 +47,16 @@ static void number(int right, int y, int value, int color)
 static void spec(int line, Motor *m, const char *name, int color)
 {
     static const char *const intake[] = {"N/A", "TRB", "S/C"};
+    char time[6];
     motor_measure(m);
     garage_text(4,line,name,color);
-    number(23,line,m->cylinders,7);
-    garage_text(24,line,intake[m->induction],m->induction ? WHITE : 7);
-    if (m->induction) number(31,line,m->psi,7);
-    else garage_text(30,line,"-",DIM);
-    number(36,line,m->redline,WHITE);
-    number(41,line,m->peak_hp,CYAN);
-    number(46,line,m->peak_nm,GOLD);
+    garage_text(21,line,intake[m->induction],m->induction ? WHITE : 7);
+    if (m->mass) number(29,line,m->mass,7);
+    else garage_text(25,line,"DYNO",7);
+    number(34,line,m->peak_hp,CYAN);
+    number(39,line,m->peak_nm,GOLD);
+    track_time(m->best,time);
+    garage_text(41,line,time,m->best ? GREEN : DIM);
 }
 
 static void list(Motor *m, int action)
@@ -69,7 +70,7 @@ static void list(Motor *m, int action)
     garage_text(10,0,title,GOLD);
     garage_text(38,0,"ESC BACK",7);
     garage_text(1,1,rule,3);
-    garage_text(4,2,"NAME            CYL AIR PSI  RPM   HP   NM",7);
+    garage_text(4,2,"NAME             AIR   KG   HP   NM  0-60",7);
     for (i=0; i<SLOT_COUNT; ++i) {
         int line = i+3;
         garage_text(0,line,blank,0);
@@ -197,11 +198,14 @@ void garage(Motor *m, int action)
             list(m,action);
         } else if (rc == BUILD_OK) {
             int muted = m->muted, mix = m->mix, metric = m->metric;
-            int card = m->card;
+            int card=m->card, oval=m->oval, mic=m->mic, page=m->page;
             *m = slots[i].motor;
             m->muted = muted;
             m->metric = metric;
             m->card = card;
+            m->oval = oval;
+            m->mic = mic;
+            m->page = page;
             if (action == FACTORY) m->mix = mix;
             strcpy(notice,"LOADED  ");
             strcat(notice,slots[i].name);

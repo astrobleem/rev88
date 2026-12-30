@@ -19,24 +19,12 @@ static int mode;
 static unsigned segment;
 static Byte __far *canvas;
 static Byte __far *vram;
+static unsigned scan[201];      /* mode 12h source row boundaries */
 static union {
     unsigned vga[256];
     Byte cga[256];
     Byte ega[4][256];
 } map;
-
-static int adapter(void)
-{
-    union REGS r;
-    memset(&r,0,sizeof(r));
-    r.x.ax = 0x1a00;             /* Display combination code */
-    int86(0x10,&r,&r);
-    if (r.h.al==0x1a && (r.h.bl==7 || r.h.bl==8)) return VGA;
-    r.x.ax=0x1200;
-    r.h.bl=0x10;                 /* EGA memory configuration */
-    int86(0x10,&r,&r);
-    return r.h.bl<=3 ? EGA : CGA;
-}
 
 /* High contrast with distinct cyan HP, magenta torque and white cursor.
    The darker gray of the original maps to cyan for the bezels. */
@@ -50,13 +38,27 @@ static void palette(void)
         {63,15,12},{62,22,49},{63,53,9},{63,63,61}
     };
     int v, plane;
-    if (mode==VGA) {
+    if (mode==VGA60) {
+        /* Planar VGA defaults can route colors 6 and 8..15 to other
+           DAC entries. Make the attribute palette one-to-one first. */
+        union REGS r;
+        for (v=0;v<16;v++) {
+            memset(&r,0,sizeof(r));
+            r.x.ax=0x1000;
+            r.h.bl=r.h.bh=(Byte)v;
+            int86(0x10,&r,&r);
+        }
+        for (v=0;v<=200;v++) scan[v]=(v*12+2)/5;
+    }
+    if (mode==VGA || mode==VGA60) {
         outp(0x3c8,0);
         for (v=0;v<16;v++) {
             outp(0x3c9,rgb[v][0]);
             outp(0x3c9,rgb[v][1]);
             outp(0x3c9,rgb[v][2]);
         }
+    }
+    if (mode==VGA) {
         for (v=0;v<256;v++) map.vga[v]=(v>>4) | ((v&15)<<8);
     } else if (mode==CGA) {
         union REGS r;
@@ -67,8 +69,11 @@ static void palette(void)
         for (v=0;v<256;v++) map.cga[v]=(Byte)(cga[v>>4]*4+cga[v&15]);
     } else {
         for (plane=0;plane<4;plane++)
-            for (v=0;v<256;v++)
-                map.ega[plane][v]=(Byte)((((v>>4)>>plane)&1)*2+((v>>plane)&1));
+            for (v=0;v<256;v++) {
+                int a=(v>>(4+plane))&1, b=(v>>plane)&1;
+                /* Two source pixels become four plane bits in 640x480. */
+                map.ega[plane][v]=(Byte)(mode==VGA60 ? a*12+b*3 : a*2+b);
+            }
     }
 }
 
@@ -76,8 +81,9 @@ int ga_open(lt_gfx_surface *screen, int requested)
 {
     int best;
     if (!ltdp_video_snapshot(&prior) || prior.mode==7) return 0;
-    best=adapter();
-    mode=requested ? requested : best;
+    best=ga_adapter();
+    /* Detect the adapter only. A BIOS success cannot confirm monitor sync. */
+    mode=requested ? requested : (best==VGA ? VGA60 : best);
     if (mode>best || _dos_allocmem(0x800,&segment)) return 0;
     canvas=(Byte __far *)MK_FP(segment,0);
     if (!ltdp_video_set_mode((Byte)mode)) {
@@ -126,10 +132,10 @@ void ga_flush(void)
 {
     unsigned i,plane,planes;
     if (!count) return;
-    planes=mode==EGA ? 4 : 1;
+    planes=(mode==EGA || mode==VGA60) ? 4 : 1;
     for (plane=0;plane<planes;plane++) {
         Byte *bits=map.ega[plane];
-        if (mode==EGA) outpw(0x3c4,2 | (0x100U<<plane));
+        if (planes==4) outpw(0x3c4,2 | (0x100U<<plane));
         for (i=0;i<count;i++) {
             const Box *r=&boxes[i];
             unsigned y;
@@ -147,6 +153,20 @@ void ga_flush(void)
                         *d++=(Byte)((map.cga[s[0]]<<4)|map.cga[s[1]]);
                         s+=2;
                     } while (--n);
+                } else if (mode==VGA60) {
+                    /* One aligned word per eight original pixels.
+                       Expand once, writing two or three full scanlines.
+                       Each 80-byte row stays in the same 64K plane. */
+                    unsigned __far *d=(unsigned __far *)vram+scan[y]*40+r->left;
+                    int third=scan[y+1]-scan[y]==3;
+                    do {
+                        unsigned hi=(bits[s[2]]<<4)|bits[s[3]];
+                        unsigned w=(hi<<8)|(bits[s[0]]<<4)|bits[s[1]];
+                        d[0]=d[40]=w;
+                        if (third) d[80]=w;
+                        ++d;
+                        s+=4;
+                    } while (--n);
                 } else {
                     Byte __far *d=vram+y*40+r->left;
                     do {
@@ -158,6 +178,6 @@ void ga_flush(void)
             }
         }
     }
-    if (mode==EGA) outpw(0x3c4,0x0f02);
+    if (planes==4) outpw(0x3c4,0x0f02);
     count=0;
 }

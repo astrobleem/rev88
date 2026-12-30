@@ -4,6 +4,8 @@
 #include "lt_keys_dos.h"
 #include "builds.h"
 #include "sb.h"
+#include <bios.h>
+#include <i86.h>
 #ifdef PC_GRAPHICS
 #include "pcgfx.h"
 #endif
@@ -45,7 +47,14 @@ static int read_keys(void)
     }
     if (card_type && PRESS(0x18)) live.card = (live.card+1)%3; /* O */
     if (PRESS(0x16)) live.metric ^= 1;  /* U */
-    if (PRESS(0x0f)) live.page ^= 1;     /* Tab */
+    if (PRESS(0x0f)) live.page=(live.page+1)%3; /* Tab */
+    if (PRESS(0x2f)) live.page=live.page==VEHICLE ? 0 : VEHICLE; /* V */
+    if (PRESS(0x14)) motor_stage(&live); /* T */
+    if (PRESS(0x1e)) {                    /* A */
+        live.oval ^= 1;
+        live.page=VEHICLE;
+    }
+    if (PRESS(0x25)) live.mic ^= 1;       /* K */
     if (PRESS(0x17)) motor_tune(&live,14); /* I */
     if (PRESS(0x21)) keys |= HOLD;
     if (PRESS(0x26)) keys |= HARD_SOFT;
@@ -104,27 +113,40 @@ int main(int argc, char **argv)
     unsigned since = 0;
     int notice = 0;
     int ok, i, option = 0, sound = 0, active = 0, metric = 0;
+    int test=0, muted=0, layer=0, mix=0;
     for (i=1; i<argc; ++i) {
         if (stricmp(argv[i], "/demo") == 0) demo = 1;
         else if (!stricmp(argv[i], "/sb")) sound = SOUND_BLASTER;
         else if (!stricmp(argv[i], "/fm")) sound = FM_ONLY;
         else if (!stricmp(argv[i], "/kmh")) metric = 1;
+        else if (!stricmp(argv[i], "/mute")) muted = 1;
+        else if (!stricmp(argv[i], "/layer")) layer = 1;
+        else if (!stricmp(argv[i], "/test")) test = 1;
 #ifdef PC_GRAPHICS
         else if (!stricmp(argv[i], "/cga")) option = CGA;
         else if (!stricmp(argv[i], "/ega")) option = EGA;
         else if (!stricmp(argv[i], "/vga")) option = VGA;
+        else if (!stricmp(argv[i], "/vga60")) option = VGA60;
 #elif !defined(PC_ONLY)
         else if (stricmp(argv[i], "/twin") == 0) option = 1;
+        else if (!stricmp(argv[i], "/psg")) mix=1;
+        else if (!stricmp(argv[i], "/speaker")) mix=2;
 #endif
         else {
 #ifdef PC_GRAPHICS
-            puts("REVGA [/CGA | /EGA | /VGA] [/DEMO] - default is auto");
+            puts("REVGA [/CGA | /EGA | /VGA60 | /VGA] [/TEST] [/DEMO]");
+            puts("  /VGA60  640x480 at 60 Hz (default on VGA)");
+            puts("  /VGA    Original 320x200 at about 70 Hz");
 #elif defined(PC_ONLY)
             puts("REVPC [/DEMO]  - color text and PC speaker");
 #else
             puts("REV [/DEMO] [/TWIN]  - Tandy mode 9 and PSG at C0h");
             puts("/TWIN requires a second PSG enabled on PicoMEM at 2C0h.");
+            puts("  /PSG or /SPEAKER selects a single native output.");
 #endif
+            puts("  /TEST   Show the panel briefly and return to DOS.");
+            puts("  /MUTE   Start muted. M toggles sound.");
+            puts("  /LAYER  Add native sound to /SB or /FM.");
             puts("  /KMH   Start in km/h. U switches units.");
             puts("  /SB    Sound Blaster FM and digital effects via BLASTER.");
             puts("  /FM    AdLib-compatible FM only. O cycles the output.");
@@ -133,12 +155,34 @@ int main(int argc, char **argv)
     }
     if (!panel_open(option)) {
         puts("REV 88   Required video mode unavailable. Check the README.");
+#ifdef PC_GRAPHICS
+        puts("Try REVPC for 80x25 color text.");
+#endif
         return 1;
     }
     motor_init(&live);
     live.metric=metric;
+    live.mix=mix;
+    live.muted=muted;
+    /* A dark monitor must not require a blind keypress to get back to
+       DOS. Leave the BIOS clock and keyboard in charge during the test. */
+    if (test) {
+        motor_measure(&live);
+        panel_draw(&live);
+        garage_notice("VIDEO TEST   ANY KEY TO EXIT");
+        for (i=0;i<60;i++) {
+            if (_bios_keybrd(_KEYBRD_READY)) {
+                _bios_keybrd(_KEYBRD_READ);
+                break;
+            }
+            delay(100);
+        }
+        panel_close();
+        puts("Video test ended. If the screen was blank, try REVPC.");
+        return 0;
+    }
     card_open(sound);
-    live.card=card_type ? 1 : 0;
+    live.card=card_type ? (layer ? 2 : 1) : 0;
 #ifndef PC_ONLY
     if (card_type && option) live.card=2;
 #endif

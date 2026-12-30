@@ -269,6 +269,57 @@ static void factory(void)
     }
 }
 
+static void records(void)
+{
+    Byte data[45];
+    FILE *fp;
+    Build a,b;
+    int i;
+    factory_build(4,&a);
+    a.motor.mass=1000;
+    a.motor.best=107;
+    a.motor.oval=a.motor.finished=1;
+    a.motor.mic=0;
+    a.motor.elapsed=350;
+    TEST(!build_write(1,&a,NULL));
+    TEST(!build_read(1,&b));
+    TEST(b.motor.mass==1000 && b.motor.best==107);
+    TEST(!b.motor.finished && !b.motor.elapsed && !b.motor.oval && b.motor.mic);
+    fp=fopen(ENG,"rb");
+    TEST(fp && fread(data,1,sizeof(data),fp)==44);
+    TEST(!fclose(fp) && data[5]==2);
+    for (i=0;i<44;++i) {
+        data[i]^=1;
+        put(ENG,data,44);
+        failed_read(1,BUILD_BAD);
+        data[i]^=1;
+    }
+    put(ENG,data,43);
+    failed_read(1,BUILD_BAD);
+    data[44]=0;
+    put(ENG,data,45);
+    failed_read(1,BUILD_BAD);
+    put(ENG,data,44);
+    a.motor.best=MAX_TIME;
+    a.motor.mass=3000;
+    TEST(!build_write(1,&a,&b));
+    TEST(build_write(1,&a,&b)==BUILD_CHANGED);
+    TEST(!build_read(1,&b) && b.motor.best==MAX_TIME && b.motor.mass==3000);
+    a.motor.mass=490;
+    TEST(build_write(1,&a,&b)==BUILD_BAD);
+    a.motor.mass=0;
+    a.motor.best=MAX_TIME+1;
+    TEST(build_write(1,&a,&b)==BUILD_BAD);
+    a.motor.best=40;
+    TEST(!build_write(1,&a,&b));
+    TEST(!build_read(1,&b) && !b.motor.mass && b.motor.best==40);
+    a.motor.mass=STOCK_KG;
+    a.motor.best=0;
+    TEST(!build_write(1,&a,&b));
+    TEST(!build_read(1,&b) && b.motor.mass==STOCK_KG && !b.motor.best);
+    TEST(!remove(ENG));
+}
+
 int main(void)
 {
     TEST(!NEWDIR("SAVETEST"));
@@ -276,6 +327,7 @@ int main(void)
     corrupt();
     saves();
     factory();
+    records();
     TEST(!chdir(".."));
     TEST(!rmdir("SAVETEST"));
     puts("Save slot tests passed.");

@@ -19,13 +19,13 @@ static int solo(const Motor *m, int hz)
     int grit = rasp[m->ticks & 15];
     if (m->induction == 1 && m->bov && m->vent) {
         if (m->bov == 2 && ((20 - m->vent) & 2)) return hz;
-        return 180 + 22 * m->vent + 46 * grit;
+        return track_hz(m,180 + 22 * m->vent + 46 * grit);
     }
     if (!hz) return 0;
     if (((m->ticks * 5U) & 15U) < (unsigned)m->whine) {
         if (m->induction == 1 && m->boost)
-            return 340 + (hz >> 1) + 12 * m->boost;
-        if (m->induction == 2) return 180 + (m->rpm >> 3);
+            return track_hz(m,340+12*m->boost) + (hz>>1);
+        if (m->induction == 2) return track_hz(m,180+(m->rpm>>3));
     }
     return hz + (grit * m->exhaust) / 3;
 }

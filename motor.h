@@ -23,6 +23,9 @@
 #define DEMO_END 870U
 #define MIX 1024
 #define ENGINES 3
+#define STOCK_KG 1400
+#define MAX_TIME 5999
+#define VEHICLE 2
 
 typedef struct {
     int mix;        /* 0 both, 1 PSG, 2 speaker */
@@ -34,6 +37,9 @@ typedef struct {
     int card;        /* 0 native audio, 1 card alone, 2 layered */
     int shaft;      /* roller RPM at gearbox output */
     int gear;       /* 0 = neutral, 1..6 */
+    int mass, fraction;  /* kg, fractional shaft speed. Zero kg selects the bench. */
+    int elapsed, finished, last, best;  /* 60 Hz ticks, -1 for void runs */
+    int oval, mic, lap, position, travel, pitch_scale, level;
     int throttle;   /* 0..16 */
     int brake, clutch, muted;   /* booleans */
     int shift, cut, pop;        /* frames remaining */
@@ -59,6 +65,12 @@ int motor_pressure(const Motor *m, int rpm);
 void motor_tune(Motor *m, int key);
 int motor_speed(const Motor *m);
 int motor_pitch(const Motor *m);
+int track_hz(const Motor *m, int hz);
+void track_step(Motor *m, int before);
+void track_reset(Motor *m);
+void track_edit(Motor *m);
+void track_time(int ticks, char *s);
+void motor_stage(Motor *m);
 void motor_step(Motor *m, int keys);
 int demo_keys(unsigned t);
 
