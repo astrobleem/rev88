@@ -1,0 +1,439 @@
+/* REV/88, Tandy 1000 mode 9. All high-cost drawing is done at build time. */
+#include <string.h>
+#include "builds.h"
+#include "lt_dos_app.h"
+#include "speaker.h"
+#include "synth.h"
+#include "dash.h"
+
+typedef unsigned char Byte;
+static lt_dos_app app = LT_DOS_APP_INITIALIZER;
+static Byte __far *video;
+static unsigned row[200];
+static int twin;
+static lt_chip extra;
+static lt_u16 extra_port = 0x2c0;
+extern void lt_dos_emit(void *context, lt_u8 value);
+
+void voice(const Motor *m)
+{
+    static int speaker = 1;
+    if (m->mix == 1) {
+        if (speaker) speaker_stop();
+        speaker = 0;
+    } else {
+        speaker_play(m);
+        speaker = 1;
+    }
+    exhaust(&app.chip, m);
+    if (twin) second_bank(&extra,m);
+}
+
+int panel_open(int use_twin)
+{
+    const Byte *r = cockpit;
+    unsigned y, b, count = 0, repeats = 0;
+    if (lt_dos_app_init(&app) != LT_DOS_APP_OK) return 0;
+    twin = use_twin;
+    if (twin) {
+        lt_init(&extra, lt_dos_emit, &extra_port);
+        if (!lt_claim(&extra,1,15)) {
+            lt_dos_app_shutdown(&app);
+            return 0;
+        }
+        for (b=0; b<4; ++b) lt_attenuate(&extra,1,(lt_u8)b,15,1);
+    }
+    video = app.screen.pixels;
+    speaker_stop();
+    for (y = 0; y < 200; ++y) {
+        row[y] = (y & 3) * 8192U + (y >> 2) * 160;
+        for (b = 0; b < 160; ++b) {
+            if (!count) {
+                repeats = *r & 128;
+                count = *r++ & 127;
+            }
+            video[row[y]+b] = *r;
+            --count;
+            if (!repeats || !count) ++r;
+        }
+    }
+    return 1;
+}
+
+void panel_close(void)
+{
+    speaker_stop();
+    if (twin) lt_stop(&extra,1,15);
+    lt_dos_app_shutdown(&app);
+}
+
+static void blit(int x, int y, int bytes, int h, const Byte *sprite, int index)
+{
+    int i;
+    sprite += index * (bytes * h);
+    while (h--) {
+        Byte __far *dst = video + row[y++] + (x >> 1);
+        for (i = 0; i < bytes; ++i) *dst++ = *sprite++;
+    }
+}
+
+/* Packed 6x5 labels, x on a byte boundary. */
+static void label(int x, int y, const char *s, int ink)
+{
+    Byte mask = (Byte)(ink*17);
+    int r;
+    while (*s) {
+        const Byte *font = typeface + (*s++ - 32) * 15;
+        for (r = y; r < y+5; ++r) {
+            Byte __far *p = video + row[r] + (x>>1);
+            *p++ = *font++ & mask;
+            *p++ = *font++ & mask;
+            *p = *font++ & mask;
+        }
+        x += 6;
+    }
+}
+
+static void number(int x, int y, int n, int digits, int ink)
+{
+    char buf[6];
+    int i = digits;
+    buf[i] = 0;
+    do {
+        buf[--i] = (char)('0'+n%10);
+        n /= 10;
+    } while (n && i);
+    while (i) buf[--i] = ' ';
+    label(x,y,buf,ink);
+}
+
+static void dial(int slot, int value, int low, int high)
+{
+    int x=slot*64+32;
+    /* Both the redline and idle scales are multiples of 50 rpm. */
+    if (slot >= 2 && high >= 1000) {
+        low /= 50;
+        high /= 50;
+        value /= 50;
+    }
+    if (slot & 1) {
+        int y = 38 - (value-low)*22/(high-low);
+        blit(x-16,12,16,30,track,0);
+        lt_gfx_rect(&app.screen,x-11,y-3,x+11,y+4,8);
+        lt_gfx_rect(&app.screen,x-10,y-3,x+10,y-1,7);
+        lt_gfx_rect(&app.screen,x-9,y-3,x+9,y-2,15);
+        lt_gfx_rect(&app.screen,x-10,y-1,x+10,y+2,0);
+        lt_gfx_rect(&app.screen,x-10,y,x+10,y+1,14);
+    } else {
+        int i = 2 * ((value-low)*45/(high-low));
+        int dx = points[i]-12, dy = points[i+1]-10;
+        blit(x-14,14,14,27,knob,0);
+        lt_gfx_line(&app.screen,x+dx/4,27+dy/4,x+dx,27+dy,14);
+        lt_gfx_line(&app.screen,x+1+dx/4,27+dy/4,x+1+dx,27+dy,14);
+    }
+}
+
+static void setting(int i, int value, int page)
+{
+    static const char *const titles[] = {
+        "CYLINDERS","TORQUE","IDLE RPM","REDLINE","FLYWHEEL",
+        "FIRING","EXHAUST","TURBO LAG","BLOW OFF","WHINE"
+    };
+    static const char *const tags[] = {" EVEN  ","UNEVEN "," CROSS ","  OFF  "," HISS  ","FLUTTER"};
+    static const int lo[] = {1,100,600,4000,4, 0,0,0,0,0};
+    static const int hi[] = {12,700,1600,8500,24, 2,5,5,2,5};
+    static int last[5] = {-1,-1,-1,-1,-1};
+    int x = 64*i, k = 5*page+i;
+    int id = value + 10000*page;
+    if (last[i] == id) return;
+    if (last[i] < 0 || (last[i] >= 10000) != page) {
+        int n = 0;
+        while (titles[k][n]) ++n;
+        label(x+2,5,"          ",0);
+        label(x+((32-3*n)&~1),5,titles[k],15);
+    }
+    last[i] = id;
+    dial(i,value,lo[k],hi[k]);
+    label(x+12,46,"       ",0);
+    if (k==5 || k==8) label(x+12,46,tags[value+(k==8 ? 3 : 0)],11);
+    else if (k==1 || k==4 || k==0) {
+        number(x+12,46,value,3,11);
+        label(x+34,46,k==0 ? "CYL" : k==1 ? "NM" : "KG",11);
+    } else if (page) {
+        number(x+24,46,value,1,11);
+        label(x+30,46,"/5",7);
+    } else number(x+20,46,value,4,k==3 ? 12 : 11);
+}
+
+static void tune(const Motor *m)
+{
+    static int page=-1;
+    if (page != m->page) {
+        page = m->page;
+        label(34,63,page ? "SOUND " : "ENGINE",11);
+    }
+    setting(0,page ? m->firing : m->cylinders,page);
+    setting(1,page ? m->exhaust : m->torque,page);
+    setting(2,page ? m->lag : m->idle,page);
+    setting(3,page ? m->bov : m->redline,page);
+    setting(4,page ? m->whine : m->flywheel,page);
+}
+
+static void gear(int n)
+{
+    int i;
+    blit(242,103,11,24,gear_font,n ? n : 10);
+    for (i = 0; i <= GEARS; ++i) {
+        int x = i ? 278 + 12*((i-1)/2) : 290;
+        int y = !i ? 115 : (i & 1) ? 110 : 119;
+        lt_gfx_rect(&app.screen,x-1,y-1,x+2,y+2,n == i ? 14 : 8);
+    }
+}
+
+static void tach(int rpm, int line)
+{
+    static int last[4]={-1,-1,-1,-1};
+    static unsigned pos;
+    unsigned upto=zone_index[line/100-40];
+    int i;
+    while (pos < upto) {
+        video[zones[pos].pos] = zones[pos].after;
+        ++pos;
+    }
+    while (pos > upto) {
+        --pos;
+        video[zones[pos].pos] = zones[pos].before;
+    }
+    for (i = 0; i < 4; ++i) {
+        int d = rpm%10;
+        rpm /= 10;
+        if (last[i] != d) {
+            blit(172-10*i,146,4,10,rpm_font,d);
+            last[i] = d;
+        }
+    }
+}
+
+/* The face is black between the cap and the dial. Draw in the major
+   axis with the bright edge on one side of the shaft. */
+static void shaft(unsigned pos, int x, Byte c)
+{
+    if (x & 1) video[pos] = (Byte)((video[pos] & 0xf0) | c);
+    else video[pos] = (Byte)((video[pos] & 0x0f) | (c << 4));
+}
+
+static void needle(int index, int erase)
+{
+    int dx = tips[index*2] - 160, dy = tips[index*2+1] - 119;
+    int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    int sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
+    int length = ax > ay ? ax : ay;
+    int x = 160, y = 119, err = length/2, i;
+    Byte c = erase ? 0 : 12, edge = erase ? 0 : 14;
+    for (i = 0; i <= length; ++i) {
+        if (i*4 > length) {
+            unsigned o = row[y] + (x>>1);
+            if (ax > ay) {
+                unsigned p = row[y+1] + (x>>1);
+                shaft(o,x,edge);
+                shaft(p,x,c);
+            } else if (x & 1) {
+                shaft(o,x,edge);
+                shaft(o+1,x+1,c);
+            } else video[o] = (Byte)((edge << 4) + c);
+        }
+        if (ax > ay) {
+            x += sx;
+            err -= ay;
+            if (err < 0) { err += ax; y += sy; }
+        } else {
+            y += sy;
+            err -= ax;
+            if (err < 0) { err += ay; x += sx; }
+        }
+    }
+}
+
+/* 0..8500 rpm left to right, both traces share one vertical scale.
+   Cache the two curves in RAM. A moving marker restores just the
+   previous byte column, independently of the foreground redraw rate. */
+static Byte graph[33][43];
+static void point(int x, int y, int c)
+{
+    Byte *a = &graph[32-y][x>>1];
+    if (x&1) *a = (Byte)((*a&240) | c);
+    else *a = (Byte)((*a&15) | (c<<4));
+}
+
+static void plot(const int *data, int max, int c)
+{
+    int x,y,prev=-1;
+    for (x=0; x<86; ++x) {
+        if (!data[x]) continue;
+        y = (unsigned)data[x]*31U / max;
+        if (prev<0) prev=y;
+        do {
+            point(x,prev,c);
+            if (prev==y) break;
+            prev += prev<y ? 1 : -1;
+        } while (1);
+    }
+}
+
+static void graph_draw(const Motor *m)
+{
+    static unsigned revision;
+    static int last=-1;
+    int x, y, j=m->rpm/100;
+    if (revision != curve_revision) {
+        int peak = m->peak_nm>m->peak_hp ? m->peak_nm : m->peak_hp;
+        for (y=0;y<33;++y)
+            for (x=0;x<43;++x)
+                graph[y][x] = (y%8 == 0 && x%2 == 0) ||
+                              (!(y&1) && x%10 == 0) ? 0x80 : 0;
+        plot(nm_curve,peak,14);
+        plot(hp_curve,peak,11);
+        for (y=0; y<33; ++y) {
+            Byte __far *p = video + row[101+y] + 1;
+            for (x=0;x<43;++x) *p++=graph[y][x];
+        }
+        number(58,83,m->peak_hp,4,11);
+        number(58,92,m->peak_nm,4,14);
+        revision=curve_revision;
+        last=-1;
+    }
+    if (j != last) {
+        for (y=0;y<33;++y) {
+            Byte __far *p = video + row[101+y] + 1;
+            Byte b = graph[y][j>>1];
+            if (last>=0) p[last>>1]=graph[y][last>>1];
+            p[j>>1] = (j&1) ? (Byte)((b&240)|15) : (Byte)((b&15)|240);
+        }
+        last=j;
+    }
+}
+
+static void bar(int x, int y, int value, int color)
+{
+    int i,j;
+    for (i=0; i<16; ++i) {
+        Byte c = (Byte)(i<value ? color : 8);
+        for (j=0; j<4; ++j) {
+            Byte __far *p=video+row[y+j]+(x>>1)+i*2;
+            *p++=(Byte)(c*17);
+            *p=(Byte)(c<<4);
+        }
+    }
+}
+
+static void switches(const Motor *m)
+{
+    static const char *const engines[] = {"PUSHROD ","INLINE  ","TWIN CAM"};
+    static const char *const intake[] = {"NATURAL  ","TURBO    ","SUPERCHG "};
+    static const char *const sounds[] = {"PSG + PC ","PSG      ","SPEAKER  ","MUTED    "};
+    static int engine=-1,ind=-1,boost=-1,psi=-1,cut=-1,soft=-1;
+    static int pops=-1,hold=-1,mix=-1;
+    int output = m->muted ? 3 : m->mix;
+    if (engine != m->engine) label(254,63,engines[engine=m->engine],15);
+    if (ind != m->induction) label(254,74,intake[ind=m->induction],11);
+    if (psi != m->psi) number(280,84,psi=m->psi,2,15);
+    if (boost != m->boost) {
+        boost=m->boost;
+        number(260,84,(boost+1)/2,2,11);
+        bar(242,92,boost*2/5,11);
+    }
+    if (soft!=m->soft) {
+        soft=m->soft;
+        label(254,133,soft ? "SOFT HOLD" : "HARD CUT ",soft ? 11 : 12);
+        cut=-1;
+    }
+    if (cut!=m->cut_ticks) {
+        cut=m->cut_ticks;
+        number(260,144,(cut*1000+30)/60,3,soft ? 8 : 14);
+        label(280,144,"MS",soft ? 8 : 7);
+    }
+    if (pops!=m->pops) {
+        pops=m->pops;
+        label(62,160,"POPS",pops ? 14 : 8);
+    }
+    if (hold!=m->hold) {
+        hold=m->hold;
+        label(18,160,"HOLD",hold ? 10 : 8);
+    }
+    if (mix!=output) {
+        const char *s = sounds[output];
+        if (twin && output<2) s = output ? "TWIN PSG " : "TWIN + PC";
+        label(254,160,s,output==3 ? 12 : 11);
+        mix = output;
+    }
+}
+
+void panel_draw(const Motor *m)
+{
+    static const char *const lights[] = {" OFF ","CRANK"," RUN ","SHIFT","LIMIT","BRAKE","CLTCH"};
+    static const int colors[] = {12,14,10,14,12,12,11};
+    static int oldgear=-1,gas=-1,lamp=-1,angle=-1,hp=-1,nm=-1;
+    int a=(m->rpm+25)/50;
+    int status = m->limiting ? 4 : m->brake ? 5 : m->clutch ? 6 :
+                 m->shift || m->rpm >= m->redline-500 ? 3 : m->state;
+    if (angle != a) {
+        if (angle>=0) needle(angle,1);
+        needle(angle=a,0);
+    }
+    tach(m->rpm,m->redline);
+    if (lamp!=status) {
+        lamp=status;
+        label(146,134,lights[lamp],colors[lamp]);
+    }
+    if (oldgear!=m->gear) gear(oldgear=m->gear);
+    if (gas!=m->throttle) bar(14,148,gas=m->throttle,10);
+    if (hp!=m->hp) number(28,83,hp=m->hp,4,11);
+    if (nm!=m->nm) number(28,92,nm=m->nm,4,14);
+    switches(m);
+    graph_draw(m);
+    tune(m);
+}
+
+/* Back up only the covered section, so the dirty gauges, sprites and
+   plot can resume without a repaint or reinitializing either chip. */
+void garage_panel(int show)
+{
+    static Byte saved[152][150];
+    int y;
+    for (y=0; y<152; ++y) {
+        Byte __far *p = video + row[24+y] + 5;
+        if (show) _fmemcpy(saved[y],p,150);
+        else _fmemcpy(p,saved[y],150);
+    }
+    if (show) {
+        lt_gfx_rect(&app.screen,10,24,310,176,0);
+        lt_gfx_rect(&app.screen,10,24,310,25,3);
+        lt_gfx_rect(&app.screen,10,175,310,176,3);
+        lt_gfx_rect(&app.screen,10,25,11,175,3);
+        lt_gfx_rect(&app.screen,309,25,310,175,3);
+        lt_gfx_rect(&app.screen,12,26,308,27,11);
+        lt_gfx_rect(&app.screen,12,173,308,174,11);
+    }
+}
+
+void garage_text(int col, int line, const char *s, int color)
+{
+    int y = 30 + line*8 + (line >= 3 ? 3 : 0) + (line >= 11 ? 3 : 0);
+    label(16+6*col,y,s,color);
+}
+
+void garage_notice(const char *s)
+{
+    static Byte keys[7][160];
+    static int visible;
+    int y;
+    if (s) {
+        for (y=0; y<7; ++y) _fmemcpy(keys[y],video+row[189+y],160);
+        lt_gfx_rect(&app.screen,0,189,320,196,0);
+        label((160 - 3*strlen(s)) & ~1,190,s,10);
+        visible = 1;
+    } else if (visible) {
+        for (y=0; y<7; ++y) _fmemcpy(video+row[189+y],keys[y],160);
+        visible = 0;
+    }
+}
