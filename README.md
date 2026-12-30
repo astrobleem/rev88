@@ -2,7 +2,8 @@
 
 **Build it. Rev it. Put it on the rollers.**
 
-REV/88 is an interactive engine simulator and virtual dyno for real-mode DOS.
+REV/88 is an interactive engine simulator and virtual dyno for real-mode DOS
+and ELKS with W16.
 Built for 8088-class PCs, it lets you tune an engine, hear what changes, run
 0–60 mph tests and take the result around an oval. No modern PC required.
 
@@ -11,7 +12,7 @@ Built for 8088-class PCs, it lets you tune an engine, hear what changes, run
   <sub>Actual DOS capture in QEMU: VGA 640×480, Blown Big Block, oval and trackside mic.</sub>
 </p>
 
-[Quick start](#quick-start) · [Hardware and sound](#hardware-and-sound) ·
+[Quick start](#quick-start) · [ELKS with W16](#elks-with-w16) · [Hardware and sound](#hardware-and-sound) ·
 [Try a timed run](#try-a-timed-run) · [Controls](#controls) ·
 [Build from source](#build-from-source)
 
@@ -71,6 +72,19 @@ to cycle induction and **=** to increase boost. Shift with **E/Q**, cancel
 the throttle with **S**, and press **Esc** to return to DOS.
 
 For a portable reference, see the [DOS quick start](README.TXT).
+
+## ELKS with W16
+
+Build the graphical Win16 edition with `sh w16/build.sh` using Open Watcom v2.
+Copy `build/w16/REVW16.EXE` to a writable ELKS directory as `revw16.exe`.
+With [W16](https://github.com/astrobleem/elks-w16) installed, run
+`w16 revw16.exe` from that directory.
+
+The bench shares the DOS engine model, tuning controls, 0–60 timer, Oval
+and garage format. **Stock W16 v0.1.3 runs silently.** Experimental audio
+requires a compatible W16SFX development host and its native helper.
+See the [ELKS build and testing guide](w16/README.md) and
+[W16 key reference](w16/PLAY.TXT).
 
 ## Hardware and sound
 

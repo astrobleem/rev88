@@ -1,6 +1,11 @@
-/* Shared foreground DOS UI. The timer and keyboard are back with BIOS. */
+/* Shared foreground UI. The dashboard pauses while the garage is open. */
+#ifdef REV_W16
+#include "w16/front.h"
+#define keystroke window_key
+#else
 #include <bios.h>
 #include <dos.h>
+#endif
 #include <string.h>
 #include "builds.h"
 #ifdef PC_GRAPHICS
@@ -13,6 +18,7 @@ static int state[SLOT_COUNT];
 static const char blank[] = "                                                ";
 static const char rule[]  = "----------------------------------------------";
 
+#ifndef REV_W16
 static int __far disk_error(unsigned device, unsigned code, unsigned __far *header)
 {
     (void)device;
@@ -31,6 +37,7 @@ static int keystroke(void)
     if (c >= 'a' && c <= 'z') c -= 'a'-'A';
     return c;
 }
+#endif
 
 static void number(int right, int y, int value, int color)
 {
@@ -168,7 +175,9 @@ void garage(Motor *m, int action)
     int c, i, rc;
     char notice[32];
     Build saved;
+#ifndef REV_W16
     _harderr(disk_error);
+#endif
     garage_panel(1);
     list(m,action);
     notice[0] = 0;

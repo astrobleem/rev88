@@ -12,6 +12,9 @@
 #endif
 #include "builds.h"
 #include "synth.h"
+#ifdef REV_W16
+void w16_store_tests(void);
+#endif
 
 #define TEST(x) do { if (!(x)) { \
     printf("Save test failed at line %d: %s\n", __LINE__, #x); \
@@ -328,6 +331,9 @@ int main(void)
     saves();
     factory();
     records();
+#ifdef REV_W16
+    w16_store_tests();
+#endif
     TEST(!chdir(".."));
     TEST(!rmdir("SAVETEST"));
     puts("Save slot tests passed.");
