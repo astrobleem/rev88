@@ -1,6 +1,48 @@
 # REV/88
 
-**Build it. Rev it. Put it on the rollers.**
+**60 mph at the tires. 0 mph on the road.**
+
+REV/88 turns an 8088-class PC into an engine tuning bench. Pick one of eight
+engines, wind it up in neutral, then put it in gear and find out how much of
+that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
+
+<p align="center">
+  <img width="48%" src="docs/screenshots/tires.png" alt="Blown Big Block at 5,600 rpm with the brakes held. Road speed is 0 mph, tire speed is 60 mph and the clock still reads 0.00.">
+  <img width="48%" src="docs/screenshots/wheelspin.png" alt="The same pull viewed with F7. Smoke rolls off the rear tire and a flame shoots out of the exhaust."><br>
+  <sub>One pull, two views. Tandy 1000 mode 9 in DOSBox, 320 × 200 in 16 colors, displayed at 4:3.</sub>
+</p>
+
+## Play the build in the trailer
+
+[**Download game source for the trailer build (ZIP)**](https://github.com/astrobleem/rev88/archive/60cfb82ea0e0bed35da3c34e9b21a2eef8213d58.zip)
+· [DOS build instructions](https://github.com/astrobleem/rev88/blob/60cfb82ea0e0bed35da3c34e9b21a2eef8213d58/README.md#build-from-source)
+· [ELKS build instructions](https://github.com/astrobleem/rev88/blob/60cfb82ea0e0bed35da3c34e9b21a2eef8213d58/w16/README.md#build-and-check)
+
+The ZIP points to the exact [wheelspin and audio revision](https://github.com/astrobleem/rev88/pull/5)
+shown in the trailer. Its **F7** camera replaces the oval. To build the game
+for DOS, run `python3 build.py` with Open Watcom v2 configured for 16-bit DOS.
+Copy the four EXEs from `build/` into one writable DOS directory and run
+`REV88`. Start with color text and PC speaker if you're unsure of the hardware.
+
+### Get 60 mph while standing still
+
+1. Start in mph. Press **F4**, then **4** for the Blown Big Block. On the **ENGINE** panel,
+   tap **7** twice for a 5,600 rpm redline. Press **L** for **SOFT HOLD**.
+2. Press **V** for **CAR** and **T** to stage in first. Leave traction
+   control off. Hold **S** first, then hold **W** too.
+3. Check **TIRES** and **ROAD**. Press **F7** to see the smoke. Release **S**
+   while holding **W** to launch. The 0–60 clock starts when the car moves.
+4. Let go of **W**. Press **T**, then **G** to try traction control. To see
+   the rollers, return with **F7**. On **CAR**, tap **1** until the weight reads **DYNO**.
+   Press **T**, then **F7**, and hold **W**. The wheel spins without tire smoke.
+
+[Full controls](https://github.com/astrobleem/rev88/blob/60cfb82ea0e0bed35da3c34e9b21a2eef8213d58/README.TXT)
+· [ELKS keys and sound](https://github.com/astrobleem/rev88/blob/60cfb82ea0e0bed35da3c34e9b21a2eef8213d58/w16/PLAY.TXT)
+· [How the wheel, smoke and exhaust work](https://github.com/astrobleem/rev88/blob/60cfb82ea0e0bed35da3c34e9b21a2eef8213d58/tools/PIPE.md)
+
+---
+
+## Guide for the source in this checkout
 
 REV/88 is an interactive engine simulator and virtual dyno for real-mode DOS
 and ELKS with W16.
