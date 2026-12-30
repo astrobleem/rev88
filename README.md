@@ -1,11 +1,189 @@
 # REV/88
 
-A real-mode DOS engine bench for the Tandy 1000 and color PCs. See
-[the DOS quick start](README.TXT) for key bindings and the dyno legend.
-Each dashboard includes its own instruments and eight factory builds.
-The simulation uses integer arithmetic and synthesized engine sounds.
+**Build it. Rev it. Put it on the rollers.**
 
-## Start with REV88
+REV/88 is an interactive engine simulator and virtual dyno for real-mode DOS.
+Built for 8088-class PCs, it lets you tune an engine, hear what changes, run
+0–60 mph tests and take the result around an oval. No modern PC required.
+
+<p align="center">
+  <img src="docs/screenshots/oval.png" alt="REV/88 VGA dashboard showing a supercharged engine, 1.78-second 0–60 time, 1000 kg vehicle and oval track" width="640"><br>
+  <sub>Actual DOS capture in QEMU: VGA 640×480, Blown Big Block, oval and trackside mic.</sub>
+</p>
+
+[Quick start](#quick-start) · [Hardware and sound](#hardware-and-sound) ·
+[Try a timed run](#try-a-timed-run) · [Controls](#controls) ·
+[Build from source](#build-from-source)
+
+## What you can do
+
+- **Build your own engine.** Change cylinder count, torque, idle, flywheel,
+  redline, exhaust tone and firing pattern, then watch the live dyno respond.
+- **Add boost.** Choose natural aspiration, turbocharging or a belt-driven
+  supercharger. Tune boost, lag, limiter behavior and shift timing.
+- **Drive it.** Six forward gears, neutral, clutch, throttle, braking and
+  an adjustable 500–3,000 kg vehicle model, or an unloaded dyno roller.
+- **Compare runs.** The 0–60 clock reports hundredths of a second from
+  simulation ticks. Compare your last run with the best for your current tune.
+- **Listen from the trackside.** Take laps around the 384 m oval, switch
+  between on-board and stationary trackside audio, and hear the simulated
+  pitch change as your car passes.
+- **Keep your favorites.** Eight factory engines and eight personal garage
+  slots, including saved vehicle weight and best time.
+
+<p align="center">
+  <img src="docs/screenshots/engine.png" alt="REV/88 engine tuning screen with tachometer, live horsepower and torque, cylinder and boost controls" width="640"><br>
+  <sub>Engine panel, actual 640×480 VGA output in QEMU. Cyan is horsepower; yellow is torque.</sub>
+</p>
+
+## Quick start
+
+Build the four DOS executables using the [instructions below](#build-from-source).
+Keep them together in the same writable DOS directory, then type:
+
+```dos
+REV88
+```
+
+Choose the video mode and sound output that match your computer. Use **Tab**
+to switch columns and **↑/↓** to choose an option. **T** tests video silently
+and returns to setup, **Enter** saves your choices and starts, and **R**
+runs once without saving. On Tandy, **P** selects the native PSG mix; **Y**
+confirms compatible hardware before running.
+
+<p align="center">
+  <img src="docs/screenshots/setup.png" alt="REV/88 hardware setup menu showing video and sound options" width="640"><br>
+  <sub>Actual DOS setup screen; the launcher remembers video and sound settings.</sub>
+</p>
+
+Or bypass setup and start a dashboard directly:
+
+| DOS command | What it starts |
+| :--- | :--- |
+| `REV` | Tandy 1000 graphics, native PSG + PC speaker |
+| `REV /TWIN` | Tandy with an installed second PSG at 2C0h |
+| `REVGA` | CGA, EGA or VGA graphics, PC speaker |
+| `REVGA /SB` | PC graphics, Sound Blaster FM engine and digital effects |
+| `REVPC` | Color text dashboard, PC speaker |
+
+Start in neutral. Hold **W** to rev, tap **F** to latch full throttle, **I**
+to cycle induction and **=** to increase boost. Shift with **E/Q**, cancel
+the throttle with **S**, and press **Esc** to return to DOS.
+
+For a portable reference, see the [DOS quick start](README.TXT).
+
+## Hardware and sound
+
+REV/88 uses 16-bit real-mode DOS and integer arithmetic. The build targets
+the 8086/8088 instruction set; no protected-mode host or floating-point
+coprocessor is required.
+
+| Display hardware | Mode | Executable |
+| :--- | :--- | :--- |
+| Color text | 80×25 | REVPC |
+| CGA | 320×200, 4 colors | REVGA |
+| EGA | 320×200, 16 colors | REVGA |
+| VGA | 640×480 at ~60 Hz (default), or 320×200 at ~70 Hz | REVGA |
+| Tandy 1000 | 320×200, 16 colors (mode 9) | REV |
+
+All three dashboards share the engine, garage, vehicle and timing controls.
+Graphics modes have the detailed instruments and live dyno plot.
+
+| Sound hardware | How to select |
+| :--- | :--- |
+| PC speaker | Default on color PCs |
+| Tandy SN76489 PSG + speaker | Default with `REV` |
+| Twin PSG | `REV /TWIN` (requires a second chip) |
+| AdLib-compatible OPL2 FM | `/FM` |
+| Sound Blaster FM + 8-bit PCM effects | `/SB` with matching DOS BLASTER settings |
+| Layered card + native sound | `/LAYER` or **O** while running |
+
+Engine audio is synthesized in real time, with original mechanical effects
+for the starter, shift clunk, exhaust pops, hiss and flutter. Press **M** to
+mute. Use dedicated card resources and the correct BLASTER settings; the
+[hardware notes](#hardware-notes) below explain fallback behavior. Only
+choose Tandy or Twin PSG on compatible hardware.
+
+## Try a timed run
+
+The same engine, same gearing, different weight:
+
+| Blown Big Block | 0–60 mph |
+| :--- | ---: |
+| 1,400 kg | **2.48 s** |
+| 1,000 kg | **1.78 s** |
+| 2,000 kg | 3.55 s |
+
+These are simulated times from the included vehicle test; the first two
+were also reproduced in the DOS dashboard.
+
+1. **F4**, then **4** selects the Blown Big Block. Press **V** for the car panel.
+2. Press **T** to stage at idle in first gear, then **F** for full throttle.
+3. Press **T** again. Hit **1** four times to drop from 1,400 to 1,000 kg
+   and **F** to run again. **2** adds weight back.
+4. Press **F2** to save a tune and its best time; **F3** recalls it.
+
+For the oval, press **A**, accelerate and shift with **E/Q**. Press **K**
+to toggle the trackside mic. **T** sends the car back to the starting line.
+The mic is simulated; REV/88 never accesses a recording input.
+
+## Controls
+
+| Key | Action |
+| :--- | :--- |
+| W / F / S | Throttle / full-throttle latch / brake |
+| Q / E / N | Shift down / shift up / neutral |
+| Space | Hold to disengage the clutch |
+| Enter | Ignition |
+| I / - / = | Induction / reduce boost / increase boost |
+| L / Z / X | Limiter mode / adjust limiter cut timing |
+| B / C / R | Exhaust pops / base engine / reset tune |
+| Tab / V | Cycle engine, sound and car panels / car panel |
+| 1 / 2 (car panel) | Reduce / increase vehicle weight |
+| T / A / K | Stage / toggle oval / toggle trackside mic |
+| U / O / P / M | Units / sound layering / Tandy native mix / mute |
+| F2 / F3 / F4 | Save / load / factory builds |
+| Esc | Quit |
+
+The on-screen controls change with the current panel. **1–0** adjust
+engine or sound parameters when those panels are selected.
+
+## Build from source
+
+Use Python 3 and an Open Watcom v2 environment with the 16-bit DOS
+compiler, headers and libraries. Put `wcl`, `wcc` and `wlink` on PATH
+and set WATCOM and INCLUDE for your installation. From the source directory:
+
+```sh
+python3 build.py
+```
+
+Copy `REV88.EXE`, `REV.EXE`, `REVGA.EXE` and `REVPC.EXE` from
+`build/` to a DOS directory. The build regenerates the original packed
+artwork and five mechanical effects with standard Python.
+
+To try it in DOSBox, mount only the build directory:
+
+```sh
+dosbox -c "mount c build" -c "c:" -c "rev88"
+```
+
+Set the emulated machine to suit the display you want to try. For example,
+`machine=tandy` with Tandy audio enabled, or `machine=vgaonly` for VGA.
+Emulator performance depends on its configuration; DOSBox does not emulate
+PicoMEM's second PSG.
+
+## Technical reference
+
+The tuning model intentionally keeps its scope manageable for the 8088.
+Open the sections for hardware details, save formats and how the engine works.
+
+### Hardware notes
+
+<details>
+<summary>Hardware notes: setup, VGA timing and sound cards</summary>
+
+### Start with REV88
 
 Keep the four updated EXEs together and type `REV88` at a DOS color
 text prompt. The setup menu opens every time, with your last choices
@@ -39,24 +217,7 @@ error leaves `REV88.TMP` or `REV88.OLD`, back up the files and move
 them aside before saving again. The latter contains the previous
 settings during replacement.
 
-## Direct start
-
-These three dashboards can still run standalone. Their commands bypass
-the launcher and ignore `REV88.CFG`.
-
-| DOS command | Display | Default sound |
-| --- | --- | --- |
-| `REV` | Tandy 1000 mode 9 | PSG at C0h and PC speaker |
-| `REVGA` | Color CGA, EGA or VGA, automatically selected | PC speaker |
-| `REVPC` | 80x25 color text | PC speaker |
-
-Try `REVGA /SB`, press **F4** then **4** for the Blown Big Block, tap
-**F** to latch the throttle and **E** to shift up. **U** switches the
-speedometer between MPH and km/h. Add `/KMH` to start in metric.
-Only run `REV` on a compatible Tandy. Only add `/TWIN` with a working
-second PSG at 2C0h.
-
-## VGA monitor compatibility
+### VGA monitor compatibility
 
 On a VGA card, `REVGA` now defaults to standard BIOS mode 12h,
 **640×480 at approximately 60 Hz**. Run `REVGA /VGA60 /TEST` for a
@@ -72,7 +233,7 @@ monitor or converter accepts the signal. Check the supported timings
 before trying a mode. If normal DOS color text works, `REVPC` offers
 the same engine, timing, audio and garage controls in text mode.
 
-## Sound cards
+### Sound cards
 
 Add `/FM` for AdLib-compatible FM at 388h or `/SB` for FM plus Sound
 Blaster digital effects. These options work with all three dashboards.
@@ -94,7 +255,12 @@ between PSG plus speaker, PSG alone (`/PSG`) and speaker alone
 (`/SPEAKER`). **M** mutes everything. Use `/MUTE` to start muted.
 All three dashboards support `/TEST` for a silent video check.
 
-## Compare two launches
+</details>
+
+<details>
+<summary>Timing, oval and garage details</summary>
+
+### Compare two launches
 
 1. Press **F4**, **4** for the Blown Big Block, then **V** for the car panel.
 2. Press **T** to stage at idle in first gear and **F** for full throttle.
@@ -118,7 +284,7 @@ attempt. LAST retains the most recent finish for comparison. Sound
 edits, units and the trackside mic have no effect on the time. Save
 manually after a personal best to keep it on disk.
 
-## Oval
+### Oval
 
 **A** toggles the oval and shows the car panel. **V** switches between
 car and engine, and **Tab** cycles engine, sound and car. Use the same
@@ -134,7 +300,7 @@ The PSG and FM voices also fade with distance. The PC speaker has pitch control 
 short Sound Blaster digital effects stay at their original rate and
 level. No microphone input is accessed.
 
-## Save and load
+### Save and load
 
 Press **F4** and a number to start a factory build. Try **4** for the
 supercharged eight or **5** for the turbo five. **F2** opens eight
@@ -160,44 +326,12 @@ settings, weight, best time and Tandy mix travel with the build. Units,
 card routing, mute, Oval, mic and /TWIN stay local. The keyboard, timer and
 sound card IRQ hooks are removed for the garage.
 
-## Build
+</details>
 
-Use Python 3 and an Open Watcom v2 environment with the 16-bit DOS
-compiler, headers and libraries available. Put wcl, wcc and wlink on PATH
-and set WATCOM and INCLUDE for your installation. Run from this directory.
+<details>
+<summary>Engine and vehicle model, performance data and implementation</summary>
 
-```sh
-python3 build.py
-```
-
-This creates REV88.EXE, REV.EXE, REVGA.EXE and REVPC.EXE in `build/`.
-The build regenerates the packed artwork and five original mechanical
-effects with tools/dash.py and tools/effects.py using standard Python.
-The flags include -bt=dos -0 -ms -ecc -os -s. All interrupt-reachable
-code uses the same 8086 small-model ABI without runtime stack probes.
-
-## Try it in DOSBox
-
-Set machine=tandy in the dosbox section and tandy=on and pcspeaker=true
-in the speaker section. Start with core=normal and cycles=1000 under cpu.
-Mount only the output directory as a drive. From this source directory
-with a Tandy-configured DOSBox installation, for example, use
-
-```sh
-dosbox -c "mount c build" -c "c:" -c "rev88"
-```
-
-For the graphics port set `machine=cga`, `ega` or `vgaonly` and run
-`REVGA /SB /DEMO` with a Sound Blaster selected in DOSBox. Try 2000
-cycles for smoother EGA updates. The 360 KiB image is a non-bootable
-FAT12 data disk. Start DOS first. The programs assume
-exclusive use of the real-mode keyboard, timer, video and audio hardware.
-Esc is the exit key. Ctrl-Break is unavailable while IRQ1 is installed.
-The speaker gate is silenced on exit. A prior program's tones and arbitrary
-PIT configurations cannot be recovered. Some original CGA cards may show
-snow during direct color text updates.
-
-## What to tune
+### What to tune
 
 The [reference](https://keir.is/revving) inspired the interaction. The
 graphics, motor and synthesis in this project are original. This is the
@@ -220,7 +354,7 @@ individual controls, the large car catalog, gamepad, recording, tunnel,
 and one-shot flyby modes are omitted. Firing patterns shape a chip effect.
 There is no cylinder-by-cylinder pressure simulation or acoustic pipe model.
 
-## What determines acceleration?
+### What determines acceleration?
 
 Vehicle mode starts at 1,400 kg. At 60 Hz the simulation multiplies
 available torque by throttle and gearing. An approximate wheel force of
@@ -250,7 +384,7 @@ across all eight factory builds.
 | Twin Cam Four | 6.68 s | 9.43 s | 13.72 s |
 | Sunday Single | 19.82 s | 28.78 s | 43.70 s |
 
-## How it works
+### How it works
 
 * setup.c draws the text menu and runs the selected EXE from the
   launcher's directory. choices.c maps validated settings to a fixed
@@ -293,7 +427,49 @@ across all eight factory builds.
   [Radio Shack Rave](https://github.com/astrobleem/radio-shack-rave)
   documents the additional PIT bass voice on a stock Tandy.
 
-## Check the build
+</details>
+
+<details>
+<summary>Build details, DOSBox configuration and regression checks</summary>
+
+### Build
+
+Use Python 3 and an Open Watcom v2 environment with the 16-bit DOS
+compiler, headers and libraries available. Put wcl, wcc and wlink on PATH
+and set WATCOM and INCLUDE for your installation. Run from this directory.
+
+```sh
+python3 build.py
+```
+
+This creates REV88.EXE, REV.EXE, REVGA.EXE and REVPC.EXE in `build/`.
+The build regenerates the packed artwork and five original mechanical
+effects with tools/dash.py and tools/effects.py using standard Python.
+The flags include -bt=dos -0 -ms -ecc -os -s. All interrupt-reachable
+code uses the same 8086 small-model ABI without runtime stack probes.
+
+### Try it in DOSBox
+
+Set machine=tandy in the dosbox section and tandy=on and pcspeaker=true
+in the speaker section. Start with core=normal and cycles=1000 under cpu.
+Mount only the output directory as a drive. From this source directory
+with a Tandy-configured DOSBox installation, for example, use
+
+```sh
+dosbox -c "mount c build" -c "c:" -c "rev88"
+```
+
+For the graphics port set `machine=cga`, `ega` or `vgaonly` and run
+`REVGA /SB /DEMO` with a Sound Blaster selected in DOSBox. Try 2000
+cycles for smoother EGA updates. The 360 KiB image is a non-bootable
+FAT12 data disk. Start DOS first. The programs assume
+exclusive use of the real-mode keyboard, timer, video and audio hardware.
+Esc is the exit key. Ctrl-Break is unavailable while IRQ1 is installed.
+The speaker gate is silenced on exit. A prior program's tones and arbitrary
+PIT configurations cannot be recovered. Some original CGA cards may show
+snow during direct color text updates.
+
+### Check the build
 
 ```sh
 mkdir -p build
@@ -354,3 +530,5 @@ DOSBox 0.74-3 exercises the graphics adapters, speaker, original PSG,
 FM and digital playback. Emulator cycle counts are not calibrated 8088
 performance. DOSBox does not reproduce PicoMEM's second PSG. Physical
 machine compatibility and output levels still need hardware testing.
+
+</details>
