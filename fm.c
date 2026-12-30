@@ -1,6 +1,7 @@
 /* Five two-operator OPL voices. All pitch and level changes are driven
    by the same 60 Hz motor updates as the PIT and Tandy chips. */
 #include "fm.h"
+#include "timbre.h"
 
 static FMOutput write_fm;
 static unsigned char cache[256];
@@ -19,7 +20,11 @@ void fm_init(FMOutput output)
 {
     /* Modulator multiplier, carrier multiplier, modulator level, feedback. */
     static const unsigned char patch[5][4] = {
-        {1,1,17,10}, {3,2,23,12}, {2,1,34,2}, {1,1,30,4}, {7,1,4,14}
+        {1,1,32,6},   /* firing bank */
+        {2,1,24,10},  /* collector */
+        {2,1,43,2},   /* impeller */
+        {1,1,35,4},   /* transmission */
+        {5,1,7,14}    /* turbulent air and impacts */
     };
     unsigned i;
     write_fm=output;
@@ -40,7 +45,7 @@ void fm_init(FMOutput output)
         reg(0x80+op,0x0f);
         reg(0x83+op,0x0f);
         reg(0xe0+op,0);
-        reg(0xe3+op,i==1 || i==4 ? 1 : 0);
+        reg(0xe3+op,i==4 ? 1 : 0);
         reg(0xc0+i,patch[i][3]);
     }
 }
@@ -74,54 +79,59 @@ static void voice_hz(unsigned ch, int hz, int attenuation)
 
 void fm_play(const Motor *m)
 {
-    static const signed char lope[] = {0,-4,2,1,3,-1,1,-2};
-    int p, beat, pulse, lift, air, whine, rasp;
+    int p, pulse, lift, load, air, whine, rasp, bark, split;
     unsigned t=m->ticks;
-    trim=(m->card==2 ? 4 : 0)+m->level*3;
+    trim=(m->card==2 ? 5 : 0)+m->level*3;
     if (m->muted || m->state==OFF) {
         fm_silence();
         return;
     }
     if (m->state==CRANK) {
-        voice_hz(0,45+m->rpm/9,(t&4) ? 14 : 23);
+        int tooth=m->cycle%3600;
+        int gap=tooth<1300 ? 0 : 11;
+        reg(0x40,25);
+        voice_hz(0,38+m->rpm/11,13+gap);
         voice_hz(1,0,63);
         voice_hz(2,0,63);
         voice_hz(3,0,63);
-        voice_hz(4,117+(t&7)*13,(t&4) ? 17 : 30);
+        voice_hz(4,105+m->rpm/4+tooth/50,24+gap);
         return;
     }
-    beat=lope[t&7]*m->firing;
-    p=motor_pitch(m)+beat;
-    pulse=(beat<0 ? -beat : beat);
-    lift=m->cut ? 42 : m->shift ? 20 : 0;
-    /* Combustion bark changes with load, firing pattern and baffles. */
-    /* Alternate FM voice pairs when the speaker and PSGs are also
-       playing. Keep percussion at 60 Hz even in this heavier mix. */
+
+    p=motor_pitch(m);
+    pulse=exhaust_pulse(m);
+    load=m->throttle>>1;
+    bark=m->exhaust;
+    lift=m->cut ? 37 : m->shift ? 22 : 0;
+    /* Keep the bank low and round. Open the modulator with throttle
+       instead of letting the bright collector drown the lower voice.
+       Alternate the voice pairs when native audio shares the IRQ. */
     if (m->card!=2 || (t&1)) {
-        reg(0x40,26-m->exhaust*2-(m->throttle>>1));
-        voice_hz(0,p,15+lift+pulse-(m->throttle>>1));
-        voice_hz(1,p+3-beat/2,29+lift-m->exhaust*2-(m->throttle>>1));
+        split=m->firing-pulse;
+        reg(0x40,40-2*bark-load+(lift>>2));
+        voice_hz(0,p,17-load+2*pulse+lift);
+        voice_hz(1,p*2+split,33-2*bark-load-pulse+lift);
     }
     if (m->card!=2 || !(t&1)) {
-        whine=0;
-        if (m->whine && m->induction==2) whine=145+(m->rpm>>2);
-        if (m->whine && m->induction==1 && m->boost)
-            whine=380+(m->rpm>>3)+m->boost*24;
-        voice_hz(2,track_hz(m,whine),44-m->whine*4-(m->boost>>2)+lift/2);
-        voice_hz(3,m->gear && !m->clutch ? track_hz(m,90+m->shaft/8+m->rpm/16) : 0,
-                 38-m->gear+lift/2);
+        whine=compressor_hz(m);
+        voice_hz(2,whine,48-3*m->whine-(m->boost>>2)+lift/3);
+        voice_hz(3,m->gear && !m->clutch ? track_hz(m,80+m->shaft/6+m->rpm/24) : 0,
+                 43-m->gear+lift/2);
     }
     air=0;
     rasp=63;
     if (m->pop) {
-        air=65+42*m->pop;
-        rasp=15-m->exhaust;
+        air=track_hz(m,54+14*m->pop*m->pop);
+        rasp=33-bark-4*m->pop;
+    } else if (m->shift>=7) {
+        air=track_hz(m,65+(m->shift-7)*38);
+        rasp=21+(8-m->shift)*8;
     } else if (m->induction==1 && m->bov && m->vent) {
-        air=track_hz(m,260+24*m->vent);
-        rasp=40-m->vent+((m->bov==2 && (m->vent&2)) ? 19 : 0);
+        air=track_hz(m,182+20*m->vent);
+        rasp=23+3*valve_loss(m);
     } else if (m->throttle && !lift) {
-        air=p+beat;
-        rasp=48-m->exhaust*2-m->throttle/2;
+        air=p+((int)(t&3)-1)*m->firing;
+        rasp=47-bark*2-load;
     }
     voice_hz(4,air,rasp);
 }
@@ -135,7 +145,10 @@ int effect(const Motor *m)
     if (m->shift==8) return FX_SHIFT;
     if (m->pop==3 || (m->pop==2 && m->cut==m->cut_ticks)) return FX_POP;
     /* The induction step decrements a fresh 20-tick vent immediately. */
-    if (m->induction==1 && m->bov && m->vent==19)
+    /* A shift takes the single DMA voice for 80 ms. If that shift
+       opened the valve, start its tail five ticks later. */
+    if (m->induction==1 && m->bov &&
+        (m->vent==19 || (m->shift==3 && m->vent==14)))
         return m->bov==1 ? FX_HISS : FX_FLUTTER;
     return FX_NONE;
 }

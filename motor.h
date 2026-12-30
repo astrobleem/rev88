@@ -52,6 +52,7 @@ typedef struct {
     int vent, spool;
     int starter, coast;
     unsigned short ticks;
+    int cycle;       /* four-stroke crank phase, 0..7199 tenths of a degree */
 } Motor;
 
 void motor_init(Motor *m);

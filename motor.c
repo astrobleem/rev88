@@ -43,6 +43,7 @@ static void start(Motor *m)
     track_reset(m);
     m->fraction = 0;
     m->state = CRANK;
+    m->cycle = 0;
     m->starter = 29;
     m->gear = m->shaft = m->rpm = m->throttle = 0;
     m->brake = m->clutch = m->shift = m->cut = 0;
@@ -135,7 +136,10 @@ int motor_speed(const Motor *m)
 int motor_pitch(const Motor *m)
 {
     int rate = (m->rpm / 12) * m->cylinders;
-    int hz=m->engine==2 ? 12+rate/10 : 16+rate/20+m->boost/4;
+    int hz=m->engine==2 ? rate/10 : rate/20;
+    /* Lift the sub-bass progressively. Above 128 Hz the firing
+       harmonics follow the shaft exactly, even during boost changes. */
+    if (hz<128) hz+=16-(hz>>3);
     return track_hz(m,hz);
 }
 
@@ -196,6 +200,10 @@ void motor_step(Motor *m, int keys)
     if (keys & HARD_SOFT) { m->soft ^= 1; m->cut = 0; track_edit(m); }
     if (keys & POPS) { m->pops ^= 1; m->pop = 0; }
     if (m->state == OFF) return;
+    /* At 60 Hz the previous RPM is exactly the crank travel in
+       tenths of a degree. Sound samples this even on dropped repaints. */
+    m->cycle+=m->rpm;
+    while (m->cycle>=7200) m->cycle-=7200;
     if (keys & HOLD) m->hold ^= 1;
     if (keys & BRAKE) m->hold = 0;
     if (m->shift) --m->shift;

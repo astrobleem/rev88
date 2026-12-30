@@ -126,6 +126,22 @@ mute. Use dedicated card resources and the correct BLASTER settings; the
 [hardware notes](#hardware-notes) below explain fallback behavior. Only
 choose Tandy or Twin PSG on compatible hardware.
 
+### Hear the engine change
+
+* Press **F4**, **4** for the Blown Big Block. At idle, switch to the
+  SOUND panel with **Tab**. Press **1** twice to go from cross-plane to
+  even firing, then **2** twice to bring back the uneven idle. **3/4**
+  change the exhaust, and **9/0** adjust the blower.
+* Try **F4**, **2** for the Turbo Six. Build boost with **W**, then release
+  it. Use **7/8** on SOUND to compare a single hiss with flutter. On a Sound
+  Blaster the linkage click and gear knock have priority during a shift,
+  followed by the valve release when there's boost to vent.
+* Try **L** at full throttle to compare a smooth hold with the hard cut.
+  **Z/X** change cut length and **B** toggles the exhaust crack.
+
+The DOS and W16 builds share pitch, crank phase and valve timing. Sound
+changes leave the power curves, measured runs and saved tune format intact.
+
 ## Try a timed run
 
 The same engine, same gearing, different weight:
@@ -434,6 +450,11 @@ across all eight factory builds.
   maps every five source lines to twelve scanlines to fill a 4:3 screen.
   Both VGA modes share a custom palette. Cyan traces hp, yellow traces
   torque (magenta on CGA) and the white cursor follows RPM.
+* timbre.c maps the crank position to a pulse envelope, tracks belt and
+  turbine speed, and rounds the PSG dividers. The four-stroke phase
+  advances in tenths of a degree. At 60 Hz, each step advances by exactly
+  the previous RPM in those units. Higher revs use shallow variations so
+  the update clock does not impose a deep artificial beat.
 * fm.c drives five OPL2 voices for combustion, harmonics, compressor,
   gearbox and exhaust. sb.c adds 8 kHz mono, 8-bit single-cycle DMA for
   the starter, shift clunk, exhaust pop, blow-off hiss and flutter.
@@ -441,8 +462,10 @@ across all eight factory builds.
 * speaker.c uses PIT channel 2 for the low pulse. The single-channel PC
   version time-shares some effects. synth.c drives the native SN76489
   through libtandy. Tone 2 clocks the noise generator. With /TWIN a
-  second independent chip gets a bank pulse, a detuned partial, gear
-  whine and exhaust noise. The switch is explicit and never probes ports.
+  second independent chip gets a cam pulse, a separate intake tone, gear
+  whine and exhaust noise. With both PSGs and an FM card playing, the
+  banks alternate updates to keep the interrupt short. Mute silences
+  both immediately. The switch is explicit and never probes ports.
 * The vendored subset of [libtandy](https://github.com/astrobleem/libtandy)
   is pinned in libtandy/README. The [SignalDeck twin notes](https://github.com/astrobleem/signaldeck/tree/main/demo/arenaex)
   describe the EX and PicoMEM combination at C0h and 2C0h.
@@ -496,15 +519,15 @@ snow during direct color text updates.
 ```sh
 mkdir -p build
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ilibtandy/include \
-  tests/test.c motor.c track.c dyno.c synth.c libtandy/src/lt_chip.c \
+  tests/test.c motor.c track.c dyno.c timbre.c synth.c libtandy/src/lt_chip.c \
   libtandy/src/lt_keys.c -o build/test
 ./build/test
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ilibtandy/include \
-  tests/saves.c builds.c factory.c motor.c track.c dyno.c synth.c \
+  tests/saves.c builds.c factory.c motor.c track.c dyno.c timbre.c synth.c \
   libtandy/src/lt_chip.c -o build/saves
 ./build/saves
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
-  tests/audio.c fm.c blaster.c motor.c track.c factory.c dyno.c -o build/audio
+  tests/audio.c timbre.c fm.c blaster.c motor.c track.c factory.c dyno.c -o build/audio
 ./build/audio
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
   tests/vehicle.c motor.c track.c factory.c dyno.c -o build/vehicle
@@ -514,7 +537,12 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
 ./build/settings
 ```
 
-All five tests also run as Watcom DOS executables. The setup test uses
+Run `python3 tests/effects.py` to check the five synthesized PCM clips,
+their attack and decay, the timing of the turbo flutter and the 7,200-byte
+bank size. See [W16 audio tests](w16/README.md#build-and-check) for the
+optional native helper checks.
+
+All five C tests also run as Watcom DOS executables. The setup test uses
 a fresh CFGTEST directory and checks all 360 combinations for normal
 launches and video tests, file replacement, malformed settings and
 conflicting files. The save test creates

@@ -32,6 +32,15 @@ AdLib renderer and speaker mapping, point the tests at a checkout of
 WONDERLAND=/path/to/wonderland-pinball sh w16/check.sh
 ```
 
+For the native 26K mapper, use an elks-w16 checkout at `6c35f22` on
+`rev88-26k-sfx`. The following check calls the actual helper headers
+with in-memory register sinks. It checks key-on counts, sustained FM,
+noise activation and mixer restoration without accessing hardware.
+
+```sh
+W16SFX=/path/to/elks-w16 sh w16/check.sh
+```
+
 ## How it works
 
 * The DOS motor, dyno, track, presets and synthesis stay in portable C.
@@ -70,7 +79,7 @@ Check the captures for the Big Block in second, the named slot DOT and
 the recalled best time. The script checks for nonblank screens and an
 exit code of zero after Alt+F4. Allow longer waits on slower hosts.
 
-### Stock results
+### Original stock results (before the sound update)
 
 QEMU 10.0.13 with an emulated 486, 4 MiB and a standard VGA adapter ran
 the 51,574-byte EXE with W16's VGA (640x480), EGA (640x350) and CGA
@@ -115,27 +124,34 @@ build guide for the compact boot profile. No audio is bundled with REV/88.
   If any export is missing, the route is busy or a write fails, the bench
   keeps running silently. O retries an absent connection. A failed write
   ends the lease without a retry loop.
-* [frame.c](frame.c) has no Windows calls. It uses the libtandy register
-  shadow for PSG, translates periodic exhaust into a sustained tone for
-  the AdLib and PC-98 26K mappings and selects a single exhaust voice for
-  the PC speaker. The PC-98 native helper uses three YM2203 FM voices
-  and SSG noise for mechanical effects.
-  Only one route is active. Twin PSG, simultaneous speaker mixing and
+* [frame.c](frame.c) has no Windows calls. The Tandy route reads the
+  libtandy register shadow. The PC speaker uses a single exhaust voice
+  and borrows brief slices for whine. The two FM routes have their own
+  three-tone arrangement. At idle, adjacent partials suggest a bank
+  pitch below the wire format's 109 Hz tone floor.
+* On the PC-98 26K, the three YM2203 FM voices carry the low bank,
+  collector and compressor or intake. SSG noise covers the starter,
+  shifts, pops, induction and valve. Cuts attenuate the operators while
+  keeping them keyed. The AdLib helper has decaying effect patches,
+  so the guest briefly rests one voice at a time in rotation to renew
+  them while the other two sustain the note.
+* Only one route is active. Twin PSG, simultaneous speaker mixing and
   Sound Blaster PCM remain DOS features. The guest never touches ports,
   interrupts or the hardware timer.
 * A static packet in guest DGROUP holds eleven 16-bit words, 22 bytes
   total. The guest validates every packet, uses cue 1 for the running
   stream with six ticks, and cue 0 with all four voices attenuated for
   a one-tick mute. There is at most one active frame per 25 ms, with no
-  queue or replay. The first frame, a restart after silence or a gap of
-  60 ms triggers a new attack. The 60 ms threshold is a guest choice.
-  Only the native helper knows its watchdog duration.
+  queue or replay. The first frame and a restart after silence trigger
+  a new attack. After a gap, the guest reattacks at 60 ms, or 200 ms
+  for 26K. The latter leaves margin before the helper's 300 ms watchdog
+  while avoiding costly patch reloads during short repaints.
 * Mute, engine stop, focus loss, garage entry and shutdown send silence
   when active. Shutdown also releases the lease. Explicit silence can
   bypass the active-frame rate limit. The helper must independently
   silence the device on timeout or lost ownership.
 
-### Native PC-98 result
+### Earlier PC-98 result (before the sound update)
 
 The combined faster renderer and 26K route were tested in DOSBox-X
 PC-9801 real-mode ELKS, with 640×400×16 Nano-X and XMS off. Throttle,
@@ -147,7 +163,7 @@ Physical PC-98 testing is not claimed.
 ### Silent probe results
 
 [tests/w16probe.c](../tests/w16probe.c) contains build commands for a
-**test-only silent DLL**. Build it with SET_ROUTE 1, 2 or 3 and run each
+**test-only silent DLL**. Build it with SET_ROUTE 1, 2, 3 or 4 and run each
 test in an isolated directory. Never install this DLL as a sound driver.
 
 ```sh
@@ -155,14 +171,17 @@ W16_PROBE=build/w16sfx.dll python3 w16/smoke.py build/w16/REVW16.EXE \
     build/qa-probe1 f :3 m :0.7 @mute m :1 e :3 e :3 @shift
 ```
 
-Observed in separate VGA guest runs of about 15 seconds each. Gaps
-measure consecutive active packets, excluding deliberate silence.
+The updated 53,580-byte EXE ran under stock W16 in QEMU VGA, recalled
+the 1400 kg Big Block's 2.48 s best from a named slot, and exited with
+code 0. Separate runs with the probe lasted 12–15 seconds. Gaps measure
+consecutive active packets, excluding deliberate silence.
 
 | Emulated return from Acquire | Active | Register changes | Longest gap | Gaps >=60 ms | Invalid |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Tandy PSG | 456 | 449 | 40 ms | 0 | 0 |
-| AdLib FM | 452 | 442 | 50 ms | 0 | 0 |
-| PC speaker | 419 | 408 | 40 ms | 0 | 0 |
+| Tandy PSG | 439 | 410 | 60 ms | 1 | 0 |
+| AdLib FM | 326 | 299 | 70 ms | 3 | 0 |
+| PC speaker | 379 | 339 | 60 ms | 1 | 0 |
+| PC-98 26K | 392 | 347 | 50 ms | 0 | 0 |
 
 Each run ended with silence, a release and code 0. Speaker shifts
 and hard cuts produce extra rests. The probe checks Win16 calls and
@@ -174,12 +193,24 @@ per device, clock wrap, hard cuts, a 500 ms stall, mute, missing exports,
 a busy device and a failed frame. The optional Wonderland check used
 revision `bbfaf1b`. These are deterministic software checks.
 
+### 26K listening check
+
+A separate software render sent the Blown Big Block through the 26K
+helper mapping at `6c35f22` into ymfm. The number of FM key-ons fell
+from 36 to 3 in 13 seconds, one per channel. Initial setup took 115
+register writes. No subsequent frame took 30 or more. Real PC-98
+timing still needs hardware testing.
+
+To repeat the input sequence, load preset 4 and run 780 motor ticks
+numbered from zero. Hold GAS on ticks 78–99, 138–215 and 264–564.
+Shift up on 252, 430 and 540, select neutral on 590 and switch off on
+740. Sample the broker after each even tick at 30 frames per second.
+
 ### Qualification still needed on the development host
 
 1. Use a matching W16SFX host and native helper. Verify silence and
-   clean exit with the broker disabled first. In the initial design,
-   `export W16_SFX=tandy`, `adlib` or `speaker` selects one route before
-   launch. Confirm the current host's options. These settings alone
+   clean exit with the broker disabled first. Select the correct
+   device with W16_SFX before starting the broker build. This variable
    cannot enable sound in stock W16.
 2. Start at low volume. Check exclusive ownership, crank, idle and a
    three-minute sustained run on each available device. Confirm that

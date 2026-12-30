@@ -9,7 +9,7 @@ mkdir -p build/w16
 python3 tools/dash.py
 cd build/w16
 objs=
-for f in w16/window w16/display w16/storage w16/audio w16/frame synth libtandy/src/lt_chip motor track dyno \
+for f in w16/window w16/display w16/storage w16/audio w16/frame timbre synth libtandy/src/lt_chip motor track dyno \
     builds factory garage tandy libtandy/src/lt_gfx
 do
     obj=${f##*/}.obj

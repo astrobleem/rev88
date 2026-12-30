@@ -103,6 +103,12 @@ optional W16 sound broker and PC-98 Nano-X server. It has no
 direct hardware fallback. The published W16 runtime alone
 does not provide this interface. Start with the volume low.
 
+On PC-98 26K the three FM voices carry the exhaust bank,
+its harmonics and the compressor. The SSG adds starter
+noise, intake, shifts and valve bursts. Try F4 then 2 for
+the Turbo Six. Build boost and lift off W. Compare hiss
+and flutter with 7/8 on SOUND.
+
 W16 installation and display options
 https://github.com/astrobleem/elks-w16
 

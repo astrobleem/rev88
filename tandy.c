@@ -50,8 +50,16 @@ void voice(const Motor *m)
         speaker_play(m);
         speaker = 1;
     }
-    exhaust(&app.chip, m);
-    if (twin) second_bank(&extra,m);
+    /* With both PSGs and the OPL running, spread register writes over
+       two IRQs. One bank still follows every tick. Silence both without
+       waiting for their turn when muting, switching or shutting down. */
+    if (twin && m->card==2 && !m->muted && m->mix!=2 && m->state!=OFF) {
+        if (m->ticks&1) second_bank(&extra,m);
+        else exhaust(&app.chip,m);
+    } else {
+        exhaust(&app.chip,m);
+        if (twin) second_bank(&extra,m);
+    }
 }
 
 #endif

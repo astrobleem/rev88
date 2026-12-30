@@ -90,6 +90,17 @@ and turbo vent through the 8-bit DSP. Missing or unsupported
 settings or a failed DSP check leave FM at 388h. If no FM
 chip is found the program uses the normal sound for your PC.
 
+HEAR THE DIFFERENCE
+-------------------
+F4, 4 loads the Blown Big Block. Use Tab to find SOUND.
+Compare the idle with 1/2 for firing and 3/4 for exhaust.
+Blip W and try 9/0 to vary the blower whine.
+
+F4, 2 loads the Turbo Six. Let boost rise, then lift off W
+or shift up with E. On SOUND use 7/8 for off, hiss or
+flutter. On a Sound Blaster listen for the gear clunk
+followed by the valve venting on a shift under boost.
+
 TRY THIS
 --------
 1. It starts in neutral. Blip W or tap F for full throttle.

@@ -6,7 +6,7 @@ import sys
 root = Path(__file__).resolve().parent
 out = root / "build"
 out.mkdir(exist_ok=True)
-base = ["main", "motor", "track", "fm", "blaster", "sb", "builds", "factory", "garage", "dyno", "speaker", "libtandy/src/lt_keys",
+base = ["main", "motor", "timbre", "track", "fm", "blaster", "sb", "builds", "factory", "garage", "dyno", "speaker", "libtandy/src/lt_keys",
         "libtandy/adapters/lt_keys_dos", "libtandy/adapters/lt_tick_dos"]
 tandy = ["tandy", "synth", "libtandy/src/lt_chip", "libtandy/src/lt_gfx",
          "libtandy/adapters/lt_dos", "libtandy/adapters/lt_dos_app",

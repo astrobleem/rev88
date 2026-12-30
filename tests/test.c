@@ -23,6 +23,7 @@ static void step(Motor *m, int keys, int n)
         exhaust(&psg[0],m);
         second_bank(&psg[1],m);
         assert(m->gear >= 0 && m->gear <= GEARS);
+        assert(m->cycle>=0 && m->cycle<7200);
         assert(m->rpm >= 0 && m->rpm <= m->redline);
         assert(m->shaft >= 0 && m->shaft <= 19000);
         assert(m->throttle >= 0 && m->throttle <= 16);
