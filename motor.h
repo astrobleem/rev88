@@ -30,6 +30,8 @@ typedef struct {
     int state;      /* OFF, CRANK or RUN */
     int rpm, redline, idle;
     int cylinders, torque, flywheel;  /* count, Nm, kg */
+    int metric;      /* Display preference, independent of saved tunes */
+    int card;        /* 0 native audio, 1 card alone, 2 layered */
     int shaft;      /* roller RPM at gearbox output */
     int gear;       /* 0 = neutral, 1..6 */
     int throttle;   /* 0..16 */
@@ -55,11 +57,12 @@ int motor_curve(const Motor *m, int rpm, int boost);
 int motor_power(int rpm, int nm);
 int motor_pressure(const Motor *m, int rpm);
 void motor_tune(Motor *m, int key);
+int motor_speed(const Motor *m);
 int motor_pitch(const Motor *m);
 void motor_step(Motor *m, int keys);
 int demo_keys(unsigned t);
 
-int panel_open(int twin);
+int panel_open(int option);
 void panel_close(void);
 void panel_draw(const Motor *m);
 void voice(const Motor *m);

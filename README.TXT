@@ -1,18 +1,41 @@
 REV/88                         DOS ENGINE BENCH
 ------------------------------------------------------------
 
-Run REV on a Tandy 1000 with 320x200 mode 9 and the stock PSG
-at C0h. It also plays the PC speaker. On a plain color PC,
-run REVPC instead for 80x25 text and the speaker.
+Copy the EXE for your machine. Each one stands alone.
 
-Optional  REV /TWIN
-          Only for a Tandy with a second compatible PSG enabled
-          on PicoMEM at 2C0h. No hardware detection.
+REV       Tandy 1000 mode 9, PSG at C0h and PC speaker.
+REVGA     Color PC graphics with PC speaker. Auto-selects
+          CGA, EGA or VGA. Try REVGA /CGA to force four
+          colors. /EGA and /VGA also work if supported.
+REVPC     Color PC 80x25 text with PC speaker.
 
-Both EXEs stand alone. Copy the one you need. Use plain DOS,
-start with a low volume if adjustable, and exit with Esc.
+Use plain DOS. Start with the volume low and exit with Esc.
 The program takes over the keyboard and timer while running.
-Run REV /DEMO or REVPC /DEMO for a short automatic pull.
+Add /DEMO to any command for a short automatic pull.
+
+SOUND OPTIONS
+-------------
+REV /TWIN       Tandy with an enabled second PSG at 2C0h.
+                Only use this with compatible hardware.
+REVGA /SB       Sound Blaster FM engine and digital effects.
+REVPC /FM       AdLib-compatible FM only.
+REV /TWIN /SB   Sound Blaster plus both PSGs and speaker.
+
+All three programs accept /SB or /FM. For digital effects
+use the BLASTER variable that matches your actual card.
+For example, a card at 220h on IRQ 7 and DMA 1 could use
+
+    SET BLASTER=A220 I7 D1 T6
+
+Supported bases are 210h to 280h in steps of 10h. Use IRQ
+5 or 7 and 8-bit DMA 1 or 3. Never share these with other
+devices. Check for hard disk and printer conflicts on XT
+machines. If unsure, use /FM to avoid DSP, IRQ and DMA setup.
+
+With /SB you hear the starter, shift clunk, exhaust pops
+and turbo vent through the 8-bit DSP. Missing or unsupported
+settings or a failed DSP check leave FM at 388h. If no FM
+chip is found the program uses the normal sound for your PC.
 
 TRY THIS
 --------
@@ -22,7 +45,7 @@ TRY THIS
 3. Tap I for turbo, then again for a belt-driven blower.
    Raise boost with =. Watch the power and torque peaks.
 4. Hit E to load the engine in first. Tap E again near
-   redline and watch where the needle lands. Q shifts down.
+   redline. Q shifts down. U swaps MPH and KM/H.
 5. Hit S to cancel the throttle latch and slow the roller.
    N returns to neutral. Tab changes the five tuning controls.
 
@@ -46,8 +69,8 @@ Press Y to confirm replacement. N or Esc cancels.
 
 The bench pauses in these menus. Loading starts in neutral
 with the throttle off. Both tuning pages, base engine, boost,
-limiter, pops and Tandy P mix come back. Mute and /TWIN stay
-local. Factory builds keep your current P mix as well.
+limiter, pops and Tandy P mix come back. Units, card output,
+mute and /TWIN stay local. Factory builds keep your P mix.
 
 FACTORY BUILDS
 --------------
@@ -66,12 +89,12 @@ builds are built in. All eight save slots are yours.
 
 SAVE FILES
 ----------
-Run from a writable DOS directory. REV and REVPC share the
+Run from a writable DOS directory. All versions share the
 same 41-byte files, REV88-1.ENG through REV88-8.ENG, on the
 current drive in the current directory. To share a build,
 copy its file to a free slot on the other disk. Change the
-digit in the filename if needed. REVPC uses the PC speaker
-but preserves Tandy sound settings.
+digit in the filename if needed. The PC versions preserve
+Tandy mix settings. Existing garage saves still work.
 
 Allow one free cluster for a temporary file when saving.
 Bad files are marked invalid and cannot be overwritten in
@@ -106,6 +129,10 @@ F       Latch or release full throttle. Brake cancels it.
 Q / E   Shift down / up. Left and right arrows also work.
 Space   Hold to disengage the clutch and free-rev in gear.
 N       Neutral
+U       Toggle MPH and KM/H. Add /KMH to start in metric.
+O       With a card, cycle card alone / layered / native.
+        /TWIN with a card starts layered. P sets the Tandy
+        part of the mix. M silences every output.
 P       Tandy mix. PSG + speaker / PSG only / speaker only.
         With /TWIN the two PSGs operate as a pair.
 M       Mute or unmute all sound
@@ -113,7 +140,7 @@ Esc     Silence the outputs and return to DOS
 
 READING THE DYNO
 ----------------
-On the Tandy, cyan is horsepower and yellow is torque in Nm.
+Cyan is horsepower. Torque in Nm is yellow, magenta on CGA.
 The white line follows RPM. The curves show estimated full
 throttle with boost settled. Both share a vertical scale
 that fits the larger peak. Compare the peak numbers between
@@ -126,8 +153,22 @@ estimates. They are not measurements or real tuning advice.
 
 The gearbox has six forward ratios and automatic clutch slip.
 A downshift that would over-rev the engine is rejected.
-Green HOLD on the Tandy means the throttle is latched.
-The bar above it shows throttle. The right bar shows boost.
+HOLD lights when the throttle is latched. In graphics mode
+the bar above HOLD shows throttle. The right bar shows boost.
+
+HOW FAST?
+---------
+The speed display follows the dyno roller. We assume a tire
+circumference of 2 meters and a 4.08 final drive. Neutral
+blips at rest read zero. During shifts and with the clutch
+in, the roller keeps spinning. Press S to slow it down.
+
+Every engine turns the same roller. The torque curve,
+throttle, boost and gearing determine how fast it spins up.
+Cylinders change the sound and move the torque peak. A light
+flywheel helps the engine rev freely. Try F4 then 3 in
+neutral, then compare it with F4 then 4 under load. There
+is no vehicle weight, tire slip or wind resistance.
 
 Default engines are a pushrod eight, turbo inline six and
 twin-cam four. The base name stays put when you change

@@ -3,6 +3,9 @@
 #include <dos.h>
 #include <string.h>
 #include "builds.h"
+#ifdef PC_GRAPHICS
+#include "pcgfx.h"
+#endif
 
 enum { DIM = 8, GREEN = 10, CYAN, RED, GOLD = 14, WHITE };
 static Build slots[SLOT_COUNT];
@@ -20,7 +23,11 @@ static int __far disk_error(unsigned device, unsigned code, unsigned __far *head
 
 static int keystroke(void)
 {
-    int c = _bios_keybrd(_KEYBRD_READ) & 255;
+    int c;
+#ifdef PC_GRAPHICS
+    ga_flush();
+#endif
+    c = _bios_keybrd(_KEYBRD_READ) & 255;
     if (c >= 'a' && c <= 'z') c -= 'a'-'A';
     return c;
 }
@@ -189,9 +196,12 @@ void garage(Motor *m, int action)
             }
             list(m,action);
         } else if (rc == BUILD_OK) {
-            int muted = m->muted, mix = m->mix;
+            int muted = m->muted, mix = m->mix, metric = m->metric;
+            int card = m->card;
             *m = slots[i].motor;
             m->muted = muted;
+            m->metric = metric;
+            m->card = card;
             if (action == FACTORY) m->mix = mix;
             strcpy(notice,"LOADED  ");
             strcat(notice,slots[i].name);
