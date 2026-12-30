@@ -87,12 +87,11 @@ void exhaust(lt_chip *chip, const Motor *m)
         pulse=40+28*(m->shift-7);
         noise=5+3*(8-m->shift);
     }
-    tone(chip,0,growl,low+m->level+(growl<132 ? (132-growl)/3 : 0));
-    tone(chip,1,upper,high+m->level+(upper<128 ? (128-upper)/3 : 0));
+    tone(chip,0,growl,low+(growl<132 ? (132-growl)/3 : 0));
+    tone(chip,1,upper,high+(upper<128 ? (128-upper)/3 : 0));
     tone(chip,2,pulse*15,15);
     lt_noise(chip,OWNER,(lt_u8)mode,0);
     /* At very low RPM the noise channel may be the only audible one. */
-    noise+=m->level;
     level(chip,3,noise>14 ? 14 : noise);
 }
 
@@ -118,19 +117,19 @@ void second_bank(lt_chip *chip, const Motor *m)
     load=m->throttle>>2;
     offset=m->firing-exhaust_pulse(m);
     lift=m->cut ? 9 : m->shift ? 6 : 0;
-    volume=10-load-m->exhaust+m->level+lift;
+    volume=10-load-m->exhaust+lift;
     cam=7+(p>>1)+offset;
     /* Fill the space between the bank and its second harmonic under
        load. Do not pin the tone to the 110 Hz floor at low RPM. */
     intake=90+p+(p>>1)+offset;
     tone(chip,0,intake,volume+2-offset/2);
-    gear=m->gear && !m->clutch ? 13-m->whine+lift+m->level : 15;
-    tone(chip,1,track_hz(m,120+m->shaft/6+m->rpm/16),gear);
+    gear=m->gear && !m->clutch ? 13-m->whine+lift : 15;
+    tone(chip,1,120+m->wheel/6+m->rpm/16,gear);
     if (m->pop || (m->induction==1 && m->vent && m->bov)) {
         int crack=m->pop ? 8-m->pop : 7+valve_loss(m);
         tone(chip,2,850+m->pop*140+m->vent*105,15);
         lt_noise(chip,OWNER,7,0);
-        level(chip,3,crack+m->level);
+        level(chip,3,crack);
     } else {
         tone(chip,2,cam*15,15);
         lt_noise(chip,OWNER,3,0);

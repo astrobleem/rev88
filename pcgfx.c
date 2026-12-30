@@ -128,54 +128,68 @@ void ga_mark(int x, int y, int width, int height)
     r->left=(Byte)a; r->end=(Byte)b;
 }
 
-void ga_flush(void)
+static void band(const Box *r,unsigned first,unsigned end,unsigned planes)
 {
-    unsigned i,plane,planes;
-    if (!count) return;
-    planes=(mode==EGA || mode==VGA60) ? 4 : 1;
+    unsigned plane,y;
     for (plane=0;plane<planes;plane++) {
         Byte *bits=map.ega[plane];
         if (planes==4) outpw(0x3c4,2 | (0x100U<<plane));
-        for (i=0;i<count;i++) {
-            const Box *r=&boxes[i];
-            unsigned y;
-            for (y=r->top;y<r->bottom;y++) {
-                const Byte __far *s=canvas+((y&3)*8192U+(y>>2)*160+r->left*4);
-                unsigned n=r->end-r->left;
-                if (mode==VGA) {
-                    unsigned __far *d=(unsigned __far *)vram+y*160+r->left*4;
-                    n*=4;
-                    do *d++=map.vga[*s++]; while (--n);
-                } else if (mode==CGA) {
-                    Byte __far *d=vram+(y&1)*8192U+(y>>1)*80+r->left*2;
-                    n*=2;
-                    do {
-                        *d++=(Byte)((map.cga[s[0]]<<4)|map.cga[s[1]]);
-                        s+=2;
-                    } while (--n);
-                } else if (mode==VGA60) {
-                    /* One aligned word per eight original pixels.
-                       Expand once, writing two or three full scanlines.
-                       Each 80-byte row stays in the same 64K plane. */
-                    unsigned __far *d=(unsigned __far *)vram+scan[y]*40+r->left;
-                    int third=scan[y+1]-scan[y]==3;
-                    do {
-                        unsigned hi=(bits[s[2]]<<4)|bits[s[3]];
-                        unsigned w=(hi<<8)|(bits[s[0]]<<4)|bits[s[1]];
-                        d[0]=d[40]=w;
-                        if (third) d[80]=w;
-                        ++d;
-                        s+=4;
-                    } while (--n);
-                } else {
-                    Byte __far *d=vram+y*40+r->left;
-                    do {
-                        *d++=(Byte)((bits[s[0]]<<6)|(bits[s[1]]<<4)|
-                                    (bits[s[2]]<<2)|bits[s[3]]);
-                        s+=4;
-                    } while (--n);
-                }
+        for (y=first;y<end;y++) {
+            const Byte __far *s=canvas+((y&3)*8192U+(y>>2)*160+r->left*4);
+            unsigned n=r->end-r->left;
+            if (mode==VGA) {
+                unsigned __far *d=(unsigned __far *)vram+y*160+r->left*4;
+                n*=4;
+                do *d++=map.vga[*s++]; while (--n);
+            } else if (mode==CGA) {
+                Byte __far *d=vram+(y&1)*8192U+(y>>1)*80+r->left*2;
+                n*=2;
+                do {
+                    *d++=(Byte)((map.cga[s[0]]<<4)|map.cga[s[1]]);
+                    s+=2;
+                } while (--n);
+            } else if (mode==VGA60) {
+                /* One aligned word per eight original pixels.
+                   Expand once, writing two or three full scanlines.
+                   Each 80-byte row stays in the same 64K plane. */
+                unsigned __far *d=(unsigned __far *)vram+scan[y]*40+r->left;
+                int third=scan[y+1]-scan[y]==3;
+                do {
+                    unsigned hi=(bits[s[2]]<<4)|bits[s[3]];
+                    unsigned w=(hi<<8)|(bits[s[0]]<<4)|bits[s[1]];
+                    d[0]=d[40]=w;
+                    if (third) d[80]=w;
+                    ++d;
+                    s+=4;
+                } while (--n);
+            } else {
+                Byte __far *d=vram+y*40+r->left;
+                do {
+                    *d++=(Byte)((bits[s[0]]<<6)|(bits[s[1]]<<4)|
+                                (bits[s[2]]<<2)|bits[s[3]]);
+                    s+=4;
+                } while (--n);
             }
+        }
+    }
+}
+
+void ga_flush(void)
+{
+    unsigned i,planes;
+    if (!count) return;
+    planes=(mode==EGA || mode==VGA60) ? 4 : 1;
+    for (i=0;i<count;i++) {
+        const Box *r=&boxes[i];
+        unsigned y=r->top,stop;
+        /* Keep the four color planes close together on a live screen.
+           A scan during a smoke update can see at most one short band
+           in mixed colors, even when the redraw spans several refreshes. */
+        while (y<r->bottom) {
+            stop=r->bottom;
+            if (planes==4 && stop>y+4) stop=y+4;
+            band(r,y,stop,planes);
+            y=stop;
         }
     }
     if (planes==4) outpw(0x3c4,0x0f02);

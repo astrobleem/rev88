@@ -32,9 +32,9 @@ int exhaust_pulse(const Motor *m)
 int compressor_hz(const Motor *m)
 {
     if (m->whine) {
-        if (m->induction==2) return track_hz(m,64+m->rpm/4);
+        if (m->induction==2) return 64+m->rpm/4;
         if (m->induction==1 && m->boost)
-            return track_hz(m,300+(m->rpm>>4)+m->boost*28);
+            return 300+(m->rpm>>4)+m->boost*28;
     }
     return 0;
 }
@@ -79,11 +79,11 @@ int speaker_hz(const Motor *m,int solo)
         if (m->cycle<800 || (m->cycle>3600 && m->cycle<4200)) return 0;
         return 34+m->rpm/9+(m->cycle%3600)/150;
     }
-    if (m->pop) return track_hz(m,42+10*m->pop*m->pop);
+    if (m->pop) return 42+10*m->pop*m->pop;
     if (m->cut) return 0;
     edge=grit[m->ticks&15];
     if (solo && m->induction==1 && m->bov && m->vent && valve_loss(m)<9)
-        return track_hz(m,155+24*m->vent+edge*42);
+        return 155+24*m->vent+edge*42;
     if (m->shift) return m->shift>=7 ? 49+m->shift*3 : 0;
     hz=motor_pitch(m);
     pulse=exhaust_pulse(m);

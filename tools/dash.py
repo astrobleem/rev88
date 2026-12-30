@@ -1,6 +1,6 @@
 """Compile original pixel art and instrument sprites for Tandy mode 9.
 
-Only the host build uses trigonometry. DOS gets RLE panel, packed
+Only the host build uses trigonometry. DOS gets packed panel, packed
 sprites and a lookup table of needle vectors. No graphics dependencies.
 """
 from pathlib import Path
@@ -195,43 +195,57 @@ def dash():
         text(x+len(k)*6+4,179,v,7)
     text(233,179,'0-60',11)
     text(305,179,'S',7)
-    for y,items in [
-            (190,[('ENTER','IGN'),('M','MUTE'),('F2','SAVE'),('F3','LOAD'),('F4','STOCK'),('ESC','QUIT')])]:
-        gap=(320-sum(6*(len(k)+len(v))+6 for k,v in items))//(len(items)+1)
-        x=gap
-        for k,v in items:
-            w=6*len(k)+3
-            chamfer(x,y-1,x+w,y+5,1,3)
-            text(x+2,y,k,15)
-            text(x+w+4,y,v,7)
-            x+=gap+w+3+len(v)*6
+    for x,k,v in [(5,'ENT','IGN'),(51,'M','MUTE'),(92,'F2','SAVE'),
+                  (139,'F3','LOAD'),(186,'F4','STD'),(228,'F7','PIPE'),(272,'ESC','QUIT')]:
+        key(x,190,k)
+        text(x+len(k)*6+4,190,v,7)
 
 def packed(x, y, w, h):
     return bytes(screen[j][i]*16+screen[j][i+1]
                  for j in range(y,y+h) for i in range(x,x+w,2))
 
 def encode(buf):
-    # Tokens are literal run lengths or 0x80 | repeats of the next byte.
-    result = bytearray()
-    at = 0
+    # Literal runs of 1..128 bytes, or a match from the last 4096
+    # bytes. Short matches cost two bytes, lengths 10..265 cost three.
+    out = bytearray()
+    at = first = 0
     while at < len(buf):
-        start = at
-        while at < len(buf) and at < start+127:
-            if buf[at:at+3] == bytes([buf[at]])*3: break
+        n, where = 2, -1
+        while n < min(265,len(buf)-at):
+            pos = buf.rfind(buf[at:at+n+1],max(0,at-4096),at+n)
+            if pos == -1: break
+            where = pos
+            n += 1
+            while n < min(265,len(buf)-at) and buf[where+n] == buf[at+n]:
+                n += 1
+        if where == -1:
             at += 1
-        if at != start:
-            result.append(at-start)
-            result.extend(buf[start:at])
-        else:
-            while at < min(start+127,len(buf)) and buf[start] == buf[at]:
-                at += 1
-            result.extend([128+at-start,buf[start]])
+            if at-first < 128 and at < len(buf): continue
+        if first != at:
+            out.append(at-first-1)
+            out.extend(buf[first:at])
+        if where != -1:
+            offset = at-where-1
+            out.extend([128 + (min(n-3,7)<<4) + (offset>>8), offset&255])
+            if n >= 10: out.append(n-10)
+            at += n
+        first = at
+    return out
+
+def banks(image):
+    """Encode each 8 KiB video bank independently, omitting unused space."""
+    assert len(image) % 160 == 0
+    result = bytearray()
+    for bank in range(4):
+        rows = (image[i:i+160] for i in range(bank*160,len(image),4*160))
+        result.extend(encode(b''.join(rows)))
     return result
 
+
 def table(f, name, data):
-    # The two large RLE images are only used at startup and page changes.
+    # The compressed panels are only used at startup and page changes.
     # Leave near heap space for the DOS runtime and garage file handles.
-    space = '__far ' if name in ('cockpit', 'vehicle_panel') else ''
+    space = '__far ' if name in ('engine_panel', 'instruments', 'vehicle_panel') else ''
     f.write(f'static const unsigned char {space}{name}[] = {{\n')
     for n in range(0,len(data),24):
         f.write(','.join(str(x) for x in data[n:n+24])+',\n')
@@ -259,18 +273,6 @@ def digits(f,name,w,h,thick,ink):
     table(f,name,data)
 
 
-def circuit(i):
-    # Two 80-step straights, two 48-step half circles.
-    if i<80:
-        return 200+90*i/80,40,0
-    if i<128:
-        a=radians((i-80)*180/48)
-        return 290+19*sin(a),24+16*cos(a),a
-    if i<208:
-        return 290-90*(i-128)/80,8,radians(180)
-    a=radians((i-208)*180/48)
-    return 200-19*sin(a),24-16*cos(a),a+radians(180)
-
 def vehicle(f):
     tuning()
     center(32,5,'WEIGHT',15)
@@ -286,47 +288,22 @@ def vehicle(f):
     for y,title,ink in [(36,'LAST',7),(46,'BEST',14)]:
         text(76,y,title,ink)
         text(150,y,'S',7)
-    path=[circuit(i) for i in range(256)]
-    for w,c in [(5,8),(4,1)]:
-        for x,y,a in path:
-            ellipse(round(x),round(y),w+1,w,c)
-    for i,(x,y,a) in enumerate(path):
-        if i%6<3: put(round(x),round(y),7)
-    for x in range(199,203):
-        for y in range(36,45):
-            put(x,y,15 if (x//2+y//2)%2 else 0)
-    for x in (241,245,249):
-        line(x,45,x+1,45,14)
-    key(181,49,'A')
-    key(262,49,'K')
-    table(f,'vehicle_panel',encode(packed(0,0,320,58)))
-    table(f,'route',[v for x,y,a in path for v in
-          (round(x)-170,round(y),round(a*4/radians(180))%8)])
-    # Tiny top-down coupe. Zero pixels are transparent.
-    cars=[]
-    for i in range(8):
-        a=radians(i*45)
-        for y in range(-4,5):
-            for x in range(-5,6):
-                u=round(x*cos(a)-y*sin(a)*1.2)
-                v=abs(round(x*sin(a)/1.2+y*cos(a)))
-                c=0
-                if abs(u)<=4 and v<=2:
-                    c=14
-                    if abs(u)==4 and v==2: c=0
-                    elif u==4: c=15
-                    elif u==-4: c=12
-                    elif u in (-2,1) and v<2: c=1
-                    elif abs(u)<=1 and v==0: c=15
-                cars.append(c)
-    table(f,'cars',cars)
+    center(245,5,'TRACTION',11)
+    key(182,17,'G')
+    text(194,17,'TC',7)
+    line(180,27,309,27,8)
+    for y, title in [(35,'ROAD'),(46,'TIRES')]:
+        text(182,y,title,7)
+    table(f,'vehicle_panel',banks(packed(0,0,320,58)))
 
 def main():
     tuning()
     dash()
     with Path('build/dash.h').open('w') as f:
         image = packed(0,0,W,H)
-        table(f,'cockpit',encode(image))
+        # The top 58 rows can be swapped without touching the gauges.
+        table(f,'engine_panel',banks(image[:160*58]))
+        table(f,'instruments',banks(image[160*58:]))
         table(f,'knob',packed(18,14,28,27))
         table(f,'track',packed(80,12,32,30))
         table(f,'points',[k for n in range(46)

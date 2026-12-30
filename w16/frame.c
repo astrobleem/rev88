@@ -106,7 +106,7 @@ static void fm_frame(SoundFrame *f,int opn,const Motor *m)
 {
     int p=motor_pitch(m), pulse=exhaust_pulse(m);
     int bottom=p<146 ? 110+(p>>2) : p;
-    int load=m->throttle>>2, trim=m->level;
+    int load=m->throttle>>2;
     int lift=m->cut ? 10 : m->shift ? 6 : 0;
     int bark=5-m->exhaust, top, loss, noise=15, mode=6;
     if (m->state==CRANK) {
@@ -123,9 +123,9 @@ static void fm_frame(SoundFrame *f,int opn,const Motor *m)
     /* The 26K host programs a different four-operator patch for each
        channel. Keep them keyed during cuts. An off/on costs a full
        patch reload. The third is reserved for blower or intake. */
-    partial(f,0,bottom,5-load+trim+lift+pulse+bark/2);
+    partial(f,0,bottom,5-load+lift+pulse+bark/2);
     partial(f,2,bottom+p+m->firing-pulse,
-            6+bark+trim+lift-load-pulse/2);
+            6+bark+lift-load-pulse/2);
     top=compressor_hz(m);
     if (top) {
         loss=13-m->whine-(m->boost>>3)+lift/2;
@@ -144,7 +144,7 @@ static void fm_frame(SoundFrame *f,int opn,const Motor *m)
         mode=m->vent>12 ? 4 : m->vent>5 ? 5 : 6;
         noise=3+valve_loss(m);
         if (!opn) {
-            top=track_hz(m,190+32*m->vent);
+            top=190+32*m->vent;
             loss=4+valve_loss(m);
         }
     } else if (m->shift>=6) {
@@ -155,11 +155,10 @@ static void fm_frame(SoundFrame *f,int opn,const Motor *m)
         noise=14-load+bark;
         mode=7;
     }
-    partial(f,4,top,loss+trim);
+    partial(f,4,top,loss);
     /* YM2203 SSG noise is independent of FM. The AdLib noise mapping
        is a metallic percussion patch, best used only for transients. */
     f->reg[6]=mode;
-    noise+=trim;
     f->reg[7]=noise>=14 || (!opn && mode==7) ? 15 : noise;
 }
 

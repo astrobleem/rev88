@@ -114,7 +114,6 @@ int main(void)
     for (slot=1;slot<=8;slot++) {
         factory_build(slot,&b);
         m->card=1;
-        m->oval=1;
         for (i=0;i<DEMO_END;i++) {
             motor_step(m,demo_keys(i));
             gus_play(m);
@@ -131,23 +130,22 @@ int main(void)
     factory_build(2,&b);
     motor_stage(m);
     m->card=1;
-    m->oval=1;
     m->ticks=65500U;
-    m->position=28;
     m->pop=3;
     m->shift=8;
     m->vent=19;
     gus_play(m);
     for (i=11;i<14;i++) {
         assert(regs[i][9] && !regs[i][0] && regs[i][1]==186);
+        assert(regs[i][12]==(7U<<8));
         assert(address(i,2)==address(i,10));
         assert(address(i,2)<address(i,4) && address(i,4)<sizeof(ram));
     }
-    assert(regs[0][12]==0);
+    assert(regs[0][12]==(4U<<8) && regs[1][12]==(11U<<8));
     m->pop=m->shift=m->vent=0;
-    m->position=52;
+    m->wheel=1200;
     gus_play(m);
-    assert(regs[1][12]==(15U<<8));
+    assert(!m->shaft && regs[9][1]==((88U+200+m->rpm/24)&~1U));
     before=writes;
     gus_play(m);
     assert(writes==before); /* no retrigger on a sustained pitch */

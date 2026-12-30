@@ -127,7 +127,7 @@ static int volume(int v)
 }
 
 /* AY attenuation is logarithmic. CMS amplitude is linear with a
-   separate nibble for each side. Retain some bass on the back straight. */
+   separate nibble for each side. */
 static void stereo(unsigned index,int gain,int pan)
 {
     int v=volume(gain), l=v, r=v;
@@ -136,24 +136,12 @@ static void stereo(unsigned index,int gain,int pan)
     reg(index,l+(r<<4));
 }
 
-/* Listener outside the front straight at position 40. Cross the
-   microphone quickly, then sweep back more slowly at the far side. */
-static int balance(const Motor *m)
-{
-    int d=m->position-40;
-    if (!m->oval || !m->mic) return 0;
-    if (d>128) d-=256;
-    if (d>60) return (128-d)>>4;
-    if (d< -60) return -((128+d)>>4);
-    return d>12 ? 6 : d< -12 ? -6 : d/2;
-}
-
 static void bank(const Motor *m, unsigned b, int p, int pulse)
 {
     int load=m->throttle>>2;
     int bark=m->exhaust;
     int lift=m->cut ? 9 : m->shift ? 5 : 0;
-    int trim=m->level+(m->card==2);
+    int trim=m->card==2;
     int root, edge, bass, high, air, rate, pan, gear;
     if (m->state==CRANK) {
         int tooth=m->cycle%3600;
@@ -211,7 +199,7 @@ static void bank(const Motor *m, unsigned b, int p, int pulse)
         reg(b+9,volume(high-trim));
         reg(b+10,volume(air-trim));
     } else {
-        pan=m->oval && m->mic ? balance(m) : b ? 3 : -3;
+        pan=b ? 3 : -3;
         cms(b,root);
         cms(b+1,edge);
         /* Low noise clocked by this bank and independent high hiss. */
@@ -223,7 +211,7 @@ static void bank(const Motor *m, unsigned b, int p, int pulse)
         /* Less prominent partials need only half-rate updates. */
         if (!active || m->card==2 || (m->ticks&1)==!!b) {
             gear=b && m->gear && !m->clutch;
-            cms(b+3,gear ? track_hz(m,90+m->shaft/6+m->rpm/24) :
+            cms(b+3,gear ? 90+m->wheel/6+m->rpm/24 :
                     (b ? 4 : 3)*p+pulse);
             cms(b+4,p+(p>>1)+(b ? 1 : -1)*(pulse+2));
             stereo(b+3,(gear ? 1+m->whine : load)-lift-trim,pan);

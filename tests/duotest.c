@@ -72,7 +72,7 @@ static void play(const Motor *m)
 static void sweep(void)
 {
     Motor m;
-    int i,l,rgt;
+    int i;
     motor_init(&m);
     motor_stage(&m);
     m.card=1;
@@ -101,16 +101,18 @@ static void sweep(void)
             }
         }
     }
-    m.oval=1;
-    m.position=26;
-    play(&m);
     if (cms) {
-        l=r[0][0]&15;
-        rgt=r[0][0]>>4;
-        assert(l>rgt);
-        m.position=54;
+        /* Opposite stereo banks, both audible on each speaker. */
+        unsigned pitch;
+        assert((r[0][0]&15)>(r[0][0]>>4) && (r[0][0]>>4));
+        assert((r[1][0]&15)<(r[1][0]>>4) && (r[1][0]&15));
+        /* Bank B updates its transmission partial on odd ticks. */
+        m.ticks|=1;
         play(&m);
-        assert(l==(r[0][0]>>4) && rgt==(r[0][0]&15));
+        pitch=r[1][11];
+        m.wheel=1200;
+        play(&m);
+        assert(!m.shaft && r[1][11]!=pitch);
     }
 }
 
