@@ -1,10 +1,13 @@
-/* Foreground DOS save slots. The disk format is independent of int size,
+/* Foreground save slots. The disk format is independent of int size,
    compiler padding, and all the running engine and dyno state. */
+#include <stddef.h>
+#include <string.h>
+#ifdef REV_W16
+#include "w16/storage.h"
+#else
 #include <errno.h>
 #include <fcntl.h>
-#include <stddef.h>
 #include <stdio.h>
-#include <string.h>
 #include <sys/stat.h>
 #if defined(__DOS__) || defined(_WIN32)
 #include <io.h>
@@ -13,6 +16,7 @@
 #endif
 #ifdef __DOS__
 #include <dos.h>
+#endif
 #endif
 #include "builds.h"
 
@@ -104,6 +108,13 @@ static int pack(const Build *b, Byte *data)
 
 static int read_record(const char *path, Byte *data)
 {
+#ifdef REV_W16
+    int n, rc;
+    memset(data,0,RECORD);
+    rc=storage_read(path,data,RECORD,&n);
+    if (rc) return rc;
+    return n==record_size(data) ? BUILD_OK : BUILD_BAD;
+#else
     FILE *fp = fopen(path, "rb");
     size_t n;
     int rc;
@@ -115,6 +126,7 @@ static int read_record(const char *path, Byte *data)
     if (ferror(fp)) rc = BUILD_IO;
     if (fclose(fp)) rc = BUILD_IO;
     return rc;
+#endif
 }
 
 int build_read(int slot, Build *out)
@@ -148,6 +160,7 @@ int build_read(int slot, Build *out)
     return BUILD_OK;
 }
 
+#ifndef REV_W16
 static int matches(const char *path, const Byte *expected)
 {
     Byte data[RECORD];
@@ -171,19 +184,26 @@ static int move_new(const char *from, const char *to)
     return -1;
 #endif
 }
+#endif
 
 int build_write(int slot, const Build *new_build, const Build *previous)
 {
     char path[] = "REV88-1.ENG", tmp[] = "REV88-1.TMP", bak[] = "REV88-1.BAK";
     Byte data[RECORD], old[RECORD];
+#ifndef REV_W16
     int fd, rc, length;
 #ifdef __DOS__
     struct _diskfree_t disk;
+#endif
 #endif
     if (slot < 1 || slot > SLOT_COUNT || !new_build ||
         pack(new_build, data) || (previous && pack(previous, old)))
         return BUILD_BAD;
     path[6] = tmp[6] = bak[6] = (char)('0' + slot);
+#ifdef REV_W16
+    return storage_write(path,tmp,bak,data,record_size(data),
+                         old,previous ? record_size(old) : 0);
+#else
     if (!access(bak, 0) || !access(tmp, 0)) return BUILD_BUSY;
 #ifdef __DOS__
     /* A full FAT image under DOSBox 0.74 can acknowledge and even read
@@ -217,4 +237,5 @@ int build_write(int slot, const Build *new_build, const Build *previous)
     }
     if (remove(tmp)) rc = BUILD_IO;
     return rc;
+#endif
 }

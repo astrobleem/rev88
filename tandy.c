@@ -1,17 +1,33 @@
 /* Shared packed dashboard. On Tandy it lives directly in mode 9 VRAM. */
 #include <string.h>
 #include "builds.h"
+#ifdef REV_W16
+#include "w16/front.h"
+#include "lt_gfx.h"
+static struct { lt_gfx_surface screen; } app;
+#else
 #include "sb.h"
 #include "lt_dos_app.h"
 #include "speaker.h"
 #include "synth.h"
+static lt_dos_app app = LT_DOS_APP_INITIALIZER;
+#endif
 #include "dash.h"
 
 typedef unsigned char Byte;
-static lt_dos_app app = LT_DOS_APP_INITIALIZER;
 static Byte __far *video;
 static unsigned row[200];
-#ifdef PC_GRAPHICS
+#ifdef REV_W16
+/* Rebuild from motor state on leaving the overlay instead of keeping
+   22,800 bytes of saved pixels in the W16 application's data segment. */
+static int rebuild;
+#else
+#define rebuild 0
+#endif
+#ifdef REV_W16
+#define DIRTY(x,y,w,h) window_mark(x,y,w,h)
+#define PRESENT() ((void)0) /* Flush once per W16 message, after all drawing. */
+#elif defined(PC_GRAPHICS)
 #include "pcgfx.h"
 #define DIRTY(x,y,w,h) ga_mark(x,y,w,h)
 #define PRESENT() ga_flush()
@@ -61,6 +77,11 @@ static void unpack(const Byte __far *r, int lines)
 int panel_open(int option)
 {
     unsigned y;
+#ifdef REV_W16
+    (void)option;
+    lt_gfx_init(&app.screen,window_pixels());
+    if (!app.screen.pixels) return 0;
+#else
 #ifndef PC_GRAPHICS
     unsigned b;
 #endif
@@ -79,8 +100,11 @@ int panel_open(int option)
         for (b=0; b<4; ++b) lt_attenuate(&extra,1,(lt_u8)b,15,1);
     }
 #endif
+#endif
     video = app.screen.pixels;
+#ifndef REV_W16
     speaker_stop();
+#endif
     for (y=0; y<200; ++y) row[y]=(y & 3)*8192U+(y >> 2)*160;
     unpack(cockpit,200);
     return 1;
@@ -88,12 +112,14 @@ int panel_open(int option)
 
 void panel_close(void)
 {
+#ifndef REV_W16
     speaker_stop();
 #ifdef PC_GRAPHICS
     ga_close();
 #else
     if (twin) lt_stop(&extra,1,15);
     lt_dos_app_shutdown(&app);
+#endif
 #endif
 }
 
@@ -277,8 +303,8 @@ static void vehicle(const Motor *m, int redraw)
 static void tune(const Motor *m)
 {
     static int page=-1, timer=-2, done=-1;
-    int redraw=page!=m->page;
-    if (timer!=m->elapsed || done!=m->finished) {
+    int redraw=rebuild || page!=m->page;
+    if (rebuild || timer!=m->elapsed || done!=m->finished) {
         char s[6];
         timer=m->elapsed;
         done=m->finished;
@@ -320,6 +346,9 @@ static void tach(int rpm, int line)
     static unsigned pos;
     unsigned upto=zone_index[line/100-40];
     int i;
+#ifdef REV_W16
+    if (rebuild) pos=0;
+#endif
     if (pos != upto) DIRTY(94,64,134,96);
     while (pos < upto) {
         video[zones[pos].pos] = zones[pos].after;
@@ -332,7 +361,7 @@ static void tach(int rpm, int line)
     for (i = 0; i < 4; ++i) {
         int d = rpm%10;
         rpm /= 10;
-        if (last[i] != d) {
+        if (rebuild || last[i] != d) {
             blit(172-10*i,146,4,10,rpm_font,d);
             last[i] = d;
         }
@@ -411,7 +440,7 @@ static void graph_draw(const Motor *m)
     static unsigned revision;
     static int last=-1;
     int x, y, j=m->rpm/100;
-    if (revision != curve_revision) {
+    if (rebuild || revision != curve_revision) {
         int peak = m->peak_nm>m->peak_hp ? m->peak_nm : m->peak_hp;
         for (y=0;y<33;++y)
             for (x=0;x<43;++x)
@@ -466,12 +495,12 @@ static void speed(const Motor *m)
 {
     static int last=-1, metric=-1;
     int n = motor_speed(m);
-    if (metric != m->metric) {
+    if (rebuild || metric != m->metric) {
         metric = m->metric;
         label(58,139,metric ? "KM/H" : "MPH ",11);
     }
-    if (last != n) {
-        int i, before = last;
+    if (rebuild || last != n) {
+        int i, before = rebuild ? -1 : last;
         last = n;
         for (i=0;i<3;++i) {
             int digit = i && !n ? 11 : n%10;
@@ -487,17 +516,24 @@ static void switches(const Motor *m)
 {
     static const char *const engines[] = {"PUSHROD ","INLINE  ","TWIN CAM"};
     static const char *const intake[] = {"NATURAL  ","TURBO    ","SUPERCHG "};
-#ifndef PC_GRAPHICS
+#if !defined(PC_GRAPHICS) && !defined(REV_W16)
     static const char *const sounds[] = {"PSG + PC ","PSG      ","SPEAKER  ","MUTED    "};
 #endif
     static int engine=-1,ind=-1,boost=-1,psi=-1,cut=-1,soft=-1;
-    static int pops=-1,hold=-1,mix=-1;
+    static int pops=-1,hold=-1;
+#ifdef REV_W16
+    static const char *shown;
+    const char *output=m->muted ? "MUTED" : window_output();
+    if (rebuild) engine=ind=boost=psi=cut=soft=pops=hold=-1;
+#else
+    static int mix=-1;
 #ifdef PC_GRAPHICS
     int output = m->muted ? 3 : 2;
 #else
     int output = m->muted ? 3 : m->mix;
 #endif
     if (!m->muted && m->card) output=4 + m->card + 3*card_type + m->mix*10;
+#endif
     if (engine != m->engine) label(254,63,engines[engine=m->engine],15);
     if (ind != m->induction) label(254,74,intake[ind=m->induction],11);
     if (psi != m->psi) number(280,84,psi=m->psi,2,15);
@@ -524,6 +560,14 @@ static void switches(const Motor *m)
         hold=m->hold;
         label(18,160,"HOLD",hold ? 10 : 8);
     }
+#ifdef REV_W16
+    if (rebuild || shown!=output) {
+        label(240,160,"O",15);
+        label(254,160,"         ",0);
+        label(254,160,output,m->muted ? 12 : 11);
+        shown=output;
+    }
+#else
     if (mix!=output) {
 #ifdef PC_GRAPHICS
         const char *s = m->muted ? "MUTED    " : "SPEAKER  ";
@@ -557,6 +601,7 @@ static void switches(const Motor *m)
         label(254,160,s,output==3 ? 12 : 11);
         mix = output;
     }
+#endif
 }
 
 void panel_draw(const Motor *m)
@@ -567,6 +612,9 @@ void panel_draw(const Motor *m)
     int a=(m->rpm+25)/50;
     int status = m->limiting ? 4 : m->brake ? 5 : m->clutch ? 6 :
                  m->shift || m->rpm >= m->redline-500 ? 3 : m->state;
+#ifdef REV_W16
+    if (rebuild) oldgear=gas=lamp=angle=hp=nm=-1;
+#endif
     if (angle != a) {
         if (angle>=0) needle(angle,1);
         needle(angle=a,0);
@@ -584,6 +632,9 @@ void panel_draw(const Motor *m)
     graph_draw(m);
     speed(m);
     tune(m);
+#ifdef REV_W16
+    rebuild=0;
+#endif
     PRESENT();
 }
 
@@ -591,6 +642,13 @@ void panel_draw(const Motor *m)
    plot can resume without a repaint or reinitializing either chip. */
 void garage_panel(int show)
 {
+#ifdef REV_W16
+    if (!show) {
+        unpack(cockpit,200);
+        rebuild=1;
+        return;
+    }
+#else
     static Byte saved[152][150];
     int y;
     for (y=0; y<152; ++y) {
@@ -598,6 +656,7 @@ void garage_panel(int show)
         if (show) _fmemcpy(saved[y],p,150);
         else _fmemcpy(p,saved[y],150);
     }
+#endif
     DIRTY(10,24,300,152);
     if (show) {
         lt_gfx_rect(&app.screen,10,24,310,176,0);
