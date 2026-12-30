@@ -1,4 +1,4 @@
-/* Real-mode PC sound hardware. Never probe unless /FM or /SB was given.
+/* Real-mode PC sound hardware. Only the selected driver touches ports.
    FM is independent of the DSP. Short single-cycle 8-bit DMA samples
    supplement the sustained operators when the BLASTER settings permit. */
 #include <conio.h>
@@ -8,6 +8,8 @@
 #include "fm.h"
 #include "sb.h"
 #include "effects.h"
+#include "duo.h"
+#include "gus.h"
 
 #define OPL 0x388
 typedef void (__interrupt __far *Vector)(void);
@@ -108,10 +110,27 @@ static int samples(void)
     return 1;
 }
 
-void card_open(int requested)
+static void write_port(unsigned port,unsigned value)
+{
+    outp(port,value);
+}
+
+void card_open(int requested,unsigned port)
 {
     const char *config;
-    if (!requested || !detect_fm()) return;
+    if (requested==MIND_SCAPE || requested==GAME_BLASTER) {
+        int cms=requested==GAME_BLASTER;
+        /* Write-only PSGs. The caller selects a supported base. */
+        duo_open(cms,port ? port : (cms ? 0x220 : 0x300),write_port);
+        card_type=requested;
+        return;
+    }
+    if (requested==ULTRASOUND) {
+        if (gus_config(getenv("ULTRASND"),&port) && gus_open(port,pcm,offsets))
+            card_type=ULTRASOUND;
+        return;
+    }
+    if ((requested!=FM_ONLY && requested!=SOUND_BLASTER) || !detect_fm()) return;
     fm_init(opl);
     card_type=FM_ONLY;
     if (requested!=SOUND_BLASTER) return;
@@ -180,6 +199,14 @@ void card_play(const Motor *m)
 {
     int event;
     if (!card_type) return;
+    if (card_type==ULTRASOUND) {
+        gus_play(m);
+        return;
+    }
+    if (card_type==MIND_SCAPE || card_type==GAME_BLASTER) {
+        duo_play(m);
+        return;
+    }
     if (!m->card || m->muted || m->state==OFF) {
         fm_silence();
         stop_sample();
@@ -198,6 +225,14 @@ int card_suspend(void)
     unsigned flags;
     int ok;
     if (!card_type) return 1;
+    if (card_type==ULTRASOUND) {
+        gus_quiet();
+        return 1;
+    }
+    if (card_type==MIND_SCAPE || card_type==GAME_BLASTER) {
+        duo_quiet();
+        return 1;
+    }
     fm_silence();
     if (!attached) return 1;
     stop_sample();
@@ -221,8 +256,12 @@ unsigned card_samples(void) { return completed; }
 void card_close(void)
 {
     if (allocation) _dos_freemem(allocation);
-    if (card_type) {
+    if (card_type==ULTRASOUND) gus_close();
+    else if (card_type==MIND_SCAPE || card_type==GAME_BLASTER) duo_close();
+    else if (card_type) {
         fm_silence();
         opl(1,0);
     }
+    card_type=NO_CARD;
+    allocation=0;
 }

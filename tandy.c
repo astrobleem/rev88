@@ -50,7 +50,7 @@ void voice(const Motor *m)
         speaker_play(m);
         speaker = 1;
     }
-    /* With both PSGs and the OPL running, spread register writes over
+    /* With both PSGs and a card running, spread register writes over
        two IRQs. One bank still follows every tick. Silence both without
        waiting for their turn when muting, switching or shutting down. */
     if (twin && m->card==2 && !m->muted && m->mix!=2 && m->state!=OFF) {
@@ -60,6 +60,10 @@ void voice(const Motor *m)
         exhaust(&app.chip,m);
         if (twin) second_bank(&extra,m);
     }
+    /* Keep PicoMEM mixing even while a soft limiter holds every pitch
+       constant. Rewrite volume only, leaving both tone and noise alone. */
+    if (twin && !(m->ticks&127) && !m->muted && m->mix!=2 && m->state!=OFF)
+        lt_attenuate(&extra,1,0,extra.attenuation[0],1);
 }
 
 #endif
@@ -540,7 +544,7 @@ static void switches(const Motor *m)
 #else
     int output = m->muted ? 3 : m->mix;
 #endif
-    if (!m->muted && m->card) output=4 + m->card + 3*card_type + m->mix*10;
+    if (!m->muted && m->card) output=4 + m->card + 3*(card_type + m->mix*CARD_COUNT);
 #endif
     if (engine != m->engine) label(254,63,engines[engine=m->engine],15);
     if (ind != m->induction) label(254,74,intake[ind=m->induction],11);
@@ -590,19 +594,23 @@ static void switches(const Motor *m)
             DIRTY(238,159,10,7);
             label(240,160,"O",15);
             if (output>3) {
-                if (m->card==1) s=card_type==FM_ONLY ? "FM ONLY  " : "SB FM+PCM";
+                static const char *const names[]={
+                    "         ","FM ONLY  ","SB FM+PCM","MMB 2X AY","CMS 12 CH","GUS GF1  "
+                };
+                if (m->card==1) s=names[card_type];
                 else {
-#ifdef PC_GRAPHICS
-                    s=card_type==FM_ONLY ? "FM + PC  " : "SB + PC  ";
-#else
-                    static const char *const combos[] = {
-                        "FM+PSG+PC","FM + PSG ","FM + PC  ","FM+2P+PC ","FM + 2PSG",
-                        "SB+PSG+PC","SB + PSG ","SB + PC  ","SB+2P+PC ","SB + 2PSG"
-                    };
-                    int k=m->mix;
-                    if (twin && k<2) k+=3;
-                    s=combos[k+(card_type==FM_ONLY ? 0 : 5)];
+                    static const char *const tag[]={"","FM","SB","MMB","CMS","GUS"};
+                    static char blend[10];
+                    const char *suffix="+PC";
+#ifndef PC_GRAPHICS
+                    if (m->mix==0) suffix=twin ? "+2P+PC" : "+P+PC";
+                    if (m->mix==1) suffix=twin ? "+2PSG" : "+PSG";
 #endif
+                    strcpy(blend,tag[card_type]);
+                    strcat(blend,suffix);
+                    memset(blend+strlen(blend),' ',9-strlen(blend));
+                    blend[9]=0;
+                    s=blend;
                 }
             }
         }

@@ -11,6 +11,8 @@ Tab or Left/Right   Switch video and sound columns.
 Up/Down or W/S      Select a mode or sound output.
 U                   Choose MPH or KM/H at startup.
 P                   Cycle Tandy mixes, including Twin PSG.
+O                   Add the native mix to a selected card.
+I                   Choose the Mindscape or CMS base port.
 T                   Silent video test. Press a key or wait
                     about six seconds to return to setup.
 Enter               Save your choices and start the bench.
@@ -27,6 +29,9 @@ Choose Tandy only on compatible hardware. Press Y to
 confirm. Twin PSG requires the second chip at 2C0h.
 Sound Blaster uses your DOS BLASTER settings, shown in
 the menu. A plus sign means both outputs play together.
+Press Y only after checking the displayed card addresses.
+Version 1 settings still load. Saving changed settings
+writes version 2, including the layer and both PSG ports.
 
 If the disk is full or write protected, use R. After a
 disk error, back up REV88.CFG, REV88.TMP and REV88.OLD
@@ -70,12 +75,18 @@ REV /TWIN       Tandy with an enabled second PSG at 2C0h.
 REVGA /SB       Sound Blaster FM engine and digital effects.
 REVPC /FM       AdLib-compatible FM only.
 REV /TWIN /SB   Sound Blaster plus both PSGs and speaker.
+REV /MMB        Mindscape Music Board at 300h.
+REV /MMB /TWIN  Mindscape + both Tandy PSGs + PC speaker.
+REVGA /CMS      CMS / Game Blaster at 220h, stereo.
+REVPC /GUS      Gravis UltraSound via ULTRASND, stereo.
 
-All three dashboards accept /TEST, /MUTE to start muted,
-and /LAYER with /SB or /FM to mix in native sound.
+Choose one card per launch. All three dashboards accept
+/TEST, /MUTE to start muted, and /LAYER with any card.
+For example, REV /MMB:310 /LAYER adds the native Tandy
+mix with a Mindscape at 310h. O cycles outputs in the app.
 On REV, /PSG leaves out the speaker and /SPEAKER selects
-the speaker alone for the native mix. For digital effects
-use the BLASTER variable that matches your actual card.
+the speaker alone for the native mix. For Sound Blaster
+effects use the BLASTER variable for your actual card.
 For example, a card at 220h on IRQ 7 and DMA 1 could use
 
     SET BLASTER=A220 I7 D1 T6
@@ -89,6 +100,34 @@ With /SB you hear the starter, shift clunk, exhaust pops
 and turbo vent through the 8-bit DSP. Missing or unsupported
 settings or a failed DSP check leave FM at 388h. If no FM
 chip is found the program uses the normal sound for your PC.
+
+MINDSCAPE, CMS AND GRAVIS
+-------------------------
+Use /MMB and /CMS only with matching hardware already set
+up. These are direct writes. There is no detection. Never
+use a port occupied by another device such as an XT disk
+controller, Ethernet adapter or a different sound card.
+
+/MMB:300   Dual AY-3-8910. Also 220, 2F0, 310 or 320.
+/CMS:220   Dual SAA1099. Also 210, 230, 240 or 250.
+
+On PicoMEM enable the device first with the matching
+firmware and PMINIT. REV/88 does not change PicoMEM setup.
+For Twin PSG, also enable the extra Tandy chip at 2C0h.
+The GUS emulation requires PicoMEM 2 or another GF1 device.
+
+/GUS uses a dedicated, initialized GF1. It resets the chip
+and overwrites the bottom 12 KiB of card RAM. Exit other
+sound software first. Use the ULTRASND value for your
+actual card, for example SET ULTRASND=240,3,3,5,5.
+Check both I/O ranges (240h AND 340h in this example).
+A GUS at 220h also uses 320h, often an XT disk controller.
+The driver uses programmed I/O without audio DMA or IRQ.
+Missing settings or a failed RAM check select native sound.
+
+On CMS or GUS, use stereo headphones. Press A for Oval,
+T to stage, F to launch and E to shift. K switches between
+on-board sound and the flyby at the trackside microphone.
 
 HEAR THE DIFFERENCE
 -------------------

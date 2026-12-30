@@ -412,10 +412,16 @@ void panel_draw(const Motor *m)
         last_gas = m->throttle;
     }
     if (audio != route+card_type*4) {
+        static const char *const only[]={
+            " SPEAKER"," FM ONLY","  SB+PCM","MMB 2XAY","CMS 12CH"," GUS GF1"
+        };
+        static const char *const layered[]={
+            " SPEAKER"," FM + PC"," SB + PC","MMB + PC","CMS + PC","GUS + PC"
+        };
         const char *s = " SPEAKER";
         if (route==3) s="   MUTED";
-        else if (route==1) s=card_type==SOUND_BLASTER ? "SB+PCM  " : " FM ONLY";
-        else if (route==2) s=card_type==SOUND_BLASTER ? " SB + PC" : " FM + PC";
+        else if (route==1) s=only[card_type];
+        else if (route==2) s=layered[card_type];
         if (card_type) label(66,1,0x30," O ");
         label(69,1,route ? GOLD : 7,s);
         audio=route+card_type*4;

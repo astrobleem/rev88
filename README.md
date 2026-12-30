@@ -49,12 +49,13 @@ REV88
 Choose the video mode and sound output that match your computer. Use **Tab**
 to switch columns and **↑/↓** to choose an option. **T** tests video silently
 and returns to setup, **Enter** saves your choices and starts, and **R**
-runs once without saving. On Tandy, **P** selects the native PSG mix; **Y**
-confirms compatible hardware before running.
+runs once without saving. **O** adds native sound to a card. On Tandy,
+**P** selects the native PSG mix. **I** changes the Mindscape or CMS
+base port. Check the hardware and addresses before confirming with **Y**.
 
 <p align="center">
   <img src="docs/screenshots/setup.png" alt="REV/88 hardware setup menu showing video and sound options" width="640"><br>
-  <sub>Actual DOS setup screen; the launcher remembers video and sound settings.</sub>
+  <sub>DOS setup with Mindscape, Twin PSG and the PC speaker selected on Tandy.</sub>
 </p>
 
 Or bypass setup and start a dashboard directly:
@@ -65,6 +66,9 @@ Or bypass setup and start a dashboard directly:
 | `REV /TWIN` | Tandy with an installed second PSG at 2C0h |
 | `REVGA` | CGA, EGA or VGA graphics, PC speaker |
 | `REVGA /SB` | PC graphics, Sound Blaster FM engine and digital effects |
+| `REV /MMB /TWIN` | Mindscape at 300h plus both Tandy PSGs and speaker |
+| `REVGA /CMS` | PC graphics, CMS / Game Blaster at 220h |
+| `REVGA /GUS` | PC graphics, Gravis UltraSound via ULTRASND |
 | `REVPC` | Color text dashboard, PC speaker |
 
 Start in neutral. Hold **W** to rev, tap **F** to latch full throttle, **I**
@@ -118,13 +122,17 @@ Graphics modes have the detailed instruments and live dyno plot.
 | Twin PSG | `REV /TWIN` (requires a second chip) |
 | AdLib-compatible OPL2 FM | `/FM` |
 | Sound Blaster FM + 8-bit PCM effects | `/SB` with matching DOS BLASTER settings |
+| Mindscape Music Board (two AY-3-8910s) | `/MMB` at 300h or e.g. `/MMB:310` |
+| Creative Music System / Game Blaster (two SAA1099s) | `/CMS` at 220h or e.g. `/CMS:240` |
+| Gravis UltraSound Classic (GF1) | `/GUS` with matching DOS ULTRASND settings |
 | Layered card + native sound | `/LAYER` or **O** while running |
 
 Engine audio is synthesized in real time, with original mechanical effects
 for the starter, shift clunk, exhaust pops, hiss and flutter. Press **M** to
-mute. Use dedicated card resources and the correct BLASTER settings; the
-[hardware notes](#hardware-notes) below explain fallback behavior. Only
-choose Tandy or Twin PSG on compatible hardware.
+mute. Use dedicated card resources. **Mindscape and CMS write directly to
+the selected ports.** Check the [hardware notes](#hardware-notes) first.
+Only choose Tandy or Twin PSG on compatible hardware. These ISA card
+options are for DOS. ELKS uses the separate W16SFX routes listed above.
 
 ### Hear the engine change
 
@@ -233,6 +241,8 @@ highlighted. First run defaults to 80×25 color text and PC speaker.
 | **↑ / ↓** or **W / S** | Select an option |
 | **U** | Choose startup units |
 | **P** | Cycle the native Tandy mix, including Twin PSG |
+| **O** | Toggle the selected card's native sound layer |
+| **I** | Cycle Mindscape or CMS base ports |
 | **T** | Test video silently and return after about six seconds or any key |
 | **Enter** | Save the choices and start |
 | **R** | Run once without saving, including from a write-protected disk |
@@ -249,6 +259,9 @@ during setup or a video test.
 
 `REV88.CFG` lives in the current DOS directory alongside the garage.
 It stores only startup choices. Changes during a run leave it alone.
+The launcher reads the old version 1 layout, including FM+NATIVE and
+SB+NATIVE. Saving a change writes version 2 with separate LAYER, MMB
+and CMS fields. The GUS base always follows the current ULTRASND value.
 Missing or invalid settings fall back to text and PC speaker. Saves
 verify a temporary file before replacing the old settings. If a disk
 error leaves `REV88.TMP` or `REV88.OLD`, back up the files and move
@@ -273,9 +286,10 @@ the same engine, timing, audio and garage controls in text mode.
 
 ### Sound cards
 
-Add `/FM` for AdLib-compatible FM at 388h or `/SB` for FM plus Sound
-Blaster digital effects. These options work with all three dashboards.
-Digital sound requires an initialized card with a matching DOS
+Select **one** optional card per launch with any DOS dashboard.
+
+**AdLib and Sound Blaster.** Add `/FM` for AdLib-compatible FM at 388h or
+`/SB` for FM plus digital effects. Sound Blaster PCM requires a matching DOS
 `BLASTER` environment variable, for example `SET BLASTER=A220 I7 D1 T6`
 on a card using that address, IRQ and 8-bit DMA channel. Supported bases
 are 210h through 280h in steps of 10h, IRQ 5 or 7 and DMA 1 or 3.
@@ -284,11 +298,38 @@ XT-class systems. Use `/FM` if unsure.
 
 Without valid settings or a responding DSP, `/SB` keeps FM alone.
 Without an OPL the bench uses the default hardware for the executable.
-The unmodified commands in the table skip sound card probing.
+
+**Mindscape and CMS.** Use the already configured base address. Neither
+driver probes the bus. Only use ports assigned to the intended device.
+Check for conflicts with disk controllers, network adapters and other
+audio devices before starting.
+
+| Card | Default | Other accepted bases (hex) |
+| --- | --- | --- |
+| Mindscape | `/MMB:300` | 220, 2F0, 310, 320 |
+| CMS / Game Blaster | `/CMS:220` | 210, 230, 240, 250 |
+
+On [PicoMEM](https://github.com/FreddyVRetro/ISA-PicoMEM/tree/main/drivers),
+enable the desired emulation with the matching firmware and PMINIT first.
+For example, with the Mindscape device at 300h and an extra Tandy PSG
+at 2C0h, `REV /MMB /TWIN` adds both to the EX's PSG and speaker. Start
+with `REV /MMB` to check Mindscape alone. Simultaneous device support
+depends on the board and firmware. REV/88 never reconfigures PicoMEM.
+
+**Gravis UltraSound.** Use a dedicated, initialized GF1 or compatible
+emulation. PicoMEM's GUS mode requires PicoMEM 2. Exit other GF1 users,
+including resident emulation software. `/GUS` resets the GF1 and writes
+12,002 bytes at the start of its sample RAM. Exit silences the card. Reinitialize
+the card before returning to software that needs its previous settings. No external patches, audio IRQ or DMA are needed.
+Use the card's normal five-field `ULTRASND` setting. For example,
+`SET ULTRASND=240,3,3,5,5` specifies a base of 240h. Accepted bases
+are 210h–260h in steps of 10h. Check both the base and **base + 100h**
+ranges. A GUS at 220h uses 320h too, a common XT disk controller address.
+Invalid settings or a failed GF1 RAM check select native audio.
 
 **O** cycles card alone, card layered with the native mix, and native
-alone. Add `/LAYER` to `/SB` or `/FM` to start layered. `REV /TWIN /SB`
-starts layered automatically. On a Tandy, **P** switches the native mix
+alone. Add `/LAYER` to any card switch to start layered. `REV /TWIN` with
+a card starts layered automatically. On a Tandy, **P** switches the native mix
 between PSG plus speaker, PSG alone (`/PSG`) and speaker alone
 (`/SPEAKER`). **M** mutes everything. Use `/MUTE` to start muted.
 All three dashboards support `/TEST` for a silent video check.
@@ -334,7 +375,9 @@ A 384 m lap has two 120 m straights and two 72 m bends. A tiny car and
 lap counter follow actual gearbox distance. **T** returns to the line.
 The simulated mic sits 9 m outside the middle of the front straight.
 The engine, compressor and gearbox pitches shift with radial velocity.
-The PSG and FM voices also fade with distance. The PC speaker has pitch control only. The
+The PSG, GUS and FM voices fade with distance. On CMS and GUS the
+car also pans across the stereo field as it passes. On-board mode keeps
+the two banks separated. The PC speaker has pitch control only. The
 short Sound Blaster digital effects stay at their original rate and
 level. No microphone input is accessed.
 
@@ -427,7 +470,8 @@ across all eight factory builds.
 * setup.c draws the text menu and runs the selected EXE from the
   launcher's directory. choices.c maps validated settings to a fixed
   set of arguments. The launcher and dashboards share the BIOS adapter
-  check in adapter.c and the BLASTER parser in blaster.c.
+  check in adapter.c, supported port lists in cards.c and the environment
+  parsers in blaster.c and gusconf.c.
 * track.c measures each run and integrates distance for the oval.
   A lookup table maps track position to direction and distance so the
   8088 can approximate Doppler shift without floating point.
@@ -459,11 +503,23 @@ across all eight factory builds.
   gearbox and exhaust. sb.c adds 8 kHz mono, 8-bit single-cycle DMA for
   the starter, shift clunk, exhaust pop, blow-off hiss and flutter.
   The sample bank fits inside one physical 64 KiB DMA page.
+* duo.c drives both chips of a Mindscape or CMS board. Mindscape uses
+  a 2,386,363 Hz AY clock and two noise generators. CMS adds independent
+  left/right levels, eight tones and four noise channels. The secondary
+  bank carries the compressor and a staggered cam pulse.
+* gus.c uploads signed samples before starting the timer. GF1 hardware
+  handles loop playback at changing rates in 14-voice mode. Six slots
+  hold three alternative pairs of exhaust loops. Four more handle intake,
+  exhaust noise, blower and gearbox. Independent starter, shift, pop
+  and valve channels allow the effects to overlap.
+* PicoMEM can gate a device after several seconds without I/O. At steady
+  RPM the PSG drivers periodically repeat a volume and the GUS driver
+  selects a voice without restarting playback.
 * speaker.c uses PIT channel 2 for the low pulse. The single-channel PC
   version time-shares some effects. synth.c drives the native SN76489
   through libtandy. Tone 2 clocks the noise generator. With /TWIN a
   second independent chip gets a cam pulse, a separate intake tone, gear
-  whine and exhaust noise. With both PSGs and an FM card playing, the
+  whine and exhaust noise. With both PSGs and a card playing, the
   banks alternate updates to keep the interrupt short. Mute silences
   both immediately. The switch is explicit and never probes ports.
 * The vendored subset of [libtandy](https://github.com/astrobleem/libtandy)
@@ -488,8 +544,9 @@ python3 build.py
 ```
 
 This creates REV88.EXE, REV.EXE, REVGA.EXE and REVPC.EXE in `build/`.
-The build regenerates the packed artwork and five original mechanical
-effects with tools/dash.py and tools/effects.py using standard Python.
+The build regenerates the packed artwork, five mechanical effects and
+ten GF1 loops with tools/dash.py, tools/effects.py and tools/gus.py
+using standard Python.
 The flags include -bt=dos -0 -ms -ecc -os -s. All interrupt-reachable
 code uses the same 8086 small-model ABI without runtime stack probes.
 
@@ -506,7 +563,18 @@ dosbox -c "mount c build" -c "c:" -c "rev88"
 
 For the graphics port set `machine=cga`, `ega` or `vgaonly` and run
 `REVGA /SB /DEMO` with a Sound Blaster selected in DOSBox. Try 2000
-cycles for smoother EGA updates. The 360 KiB image is a non-bootable
+cycles for smoother EGA updates.
+
+For GUS in DOSBox 0.74-3, try `machine=vgaonly`, `gus=true` and
+`gusbase=240` in the appropriate sections. Confirm `ULTRASND` with
+`SET`, then run `REVGA /GUS /DEMO`. The CGA and Tandy machine profiles
+in our tests left ULTRASND unset. To try the CGA renderer with GUS,
+use `REVGA /CGA /GUS` on an emulated VGA machine. For Game Blaster on
+0.74-3, set `sbtype=gb`, `sbbase=220`, `oplmode=cms` and `oplrate=27965`
+under `[sblaster]`. With a 44100 Hz mixer, 27965 gave the intended CMS
+pitch on this version. Mindscape requires a different emulator or hardware.
+
+The 360 KiB image is a non-bootable
 FAT12 data disk. Start DOS first. The programs assume
 exclusive use of the real-mode keyboard, timer, video and audio hardware.
 Esc is the exit key. Ctrl-Break is unavailable while IRQ1 is installed.
@@ -533,8 +601,16 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
   tests/vehicle.c motor.c track.c factory.c dyno.c -o build/vehicle
 ./build/vehicle
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
-  tests/settings.c choices.c -o build/settings
+  tests/settings.c choices.c cards.c -o build/settings
 ./build/settings
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
+  tests/duotest.c duo.c timbre.c motor.c factory.c track.c dyno.c -o build/duotest
+./build/duotest
+python3 tools/effects.py
+python3 tools/gus.py
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ibuild -DGUS_TEST \
+  tests/gustest.c gus.c gusconf.c timbre.c motor.c factory.c track.c dyno.c -o build/gustest
+./build/gustest
 ```
 
 Run `python3 tests/effects.py` to check the five synthesized PCM clips,
@@ -542,8 +618,8 @@ their attack and decay, the timing of the turbo flutter and the 7,200-byte
 bank size. See [W16 audio tests](w16/README.md#build-and-check) for the
 optional native helper checks.
 
-All five C tests also run as Watcom DOS executables. The setup test uses
-a fresh CFGTEST directory and checks all 360 combinations for normal
+All seven C tests also run as Watcom DOS executables. The setup test uses
+a fresh CFGTEST directory and checks all 21,000 combinations for normal
 launches and video tests, file replacement, malformed settings and
 conflicting files. The save test creates
 a new SAVETEST directory and refuses to reuse an existing one. It checks
@@ -554,6 +630,10 @@ The engine test checks speed conversion, roller inertia, tuning limits,
 boost, shifts, power, muting, key decoding and over 40,000 randomized
 steps. The audio test checks OPL register writes, layered output,
 effect triggers and BLASTER parsing across all eight factory builds.
+The dual-chip and GF1 tests use port sinks to check register layouts,
+pan, sustained holds through tick wrap, mute and release. The GF1 test
+also checks ULTRASND parsing, missing RAM, loop boundaries, sample
+conversion and simultaneous effects.
 
 For the DOS-only VGA regression test, build from the project root in
 the same Watcom environment, then run `VIDEO.EXE` in VGA DOSBox.

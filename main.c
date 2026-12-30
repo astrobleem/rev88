@@ -110,14 +110,13 @@ int main(int argc, char **argv)
     Motor snapshot;
     unsigned last = 0, frames = 0;
     unsigned long late = 0;
-    unsigned since = 0;
+    unsigned since = 0, port = 0;
     int notice = 0;
     int ok, i, option = 0, sound = 0, active = 0, metric = 0;
     int test=0, muted=0, layer=0, mix=0;
     for (i=1; i<argc; ++i) {
         if (stricmp(argv[i], "/demo") == 0) demo = 1;
-        else if (!stricmp(argv[i], "/sb")) sound = SOUND_BLASTER;
-        else if (!stricmp(argv[i], "/fm")) sound = FM_ONLY;
+        else if (!sound && card_option(argv[i],&sound,&port)) continue;
         else if (!stricmp(argv[i], "/kmh")) metric = 1;
         else if (!stricmp(argv[i], "/mute")) muted = 1;
         else if (!stricmp(argv[i], "/layer")) layer = 1;
@@ -146,10 +145,15 @@ int main(int argc, char **argv)
 #endif
             puts("  /TEST   Show the panel briefly and return to DOS.");
             puts("  /MUTE   Start muted. M toggles sound.");
-            puts("  /LAYER  Add native sound to /SB or /FM.");
+            puts("  /LAYER  Mix the selected card with native sound.");
             puts("  /KMH   Start in km/h. U switches units.");
             puts("  /SB    Sound Blaster FM and digital effects via BLASTER.");
-            puts("  /FM    AdLib-compatible FM only. O cycles the output.");
+            puts("  Choose one sound card. O cycles the output while running.");
+            puts("  /FM    AdLib-compatible FM only.");
+            puts("  /MMB   Mindscape at 300h. Also /MMB:220, :2F0, :310, :320.");
+            puts("  /CMS   Game Blaster at 220h. Also /CMS:210, :230, :240, :250.");
+            puts("  /GUS   Gravis UltraSound GF1 via ULTRASND. Uses card RAM.");
+            puts("Use /MMB and /CMS only at the actual device base. No detection.");
             return 1;
         }
     }
@@ -181,7 +185,7 @@ int main(int argc, char **argv)
         puts("Video test ended. If the screen was blank, try REVPC.");
         return 0;
     }
-    card_open(sound);
+    card_open(sound,port);
     live.card=card_type ? (layer ? 2 : 1) : 0;
 #ifndef PC_ONLY
     if (card_type && option) live.card=2;
@@ -242,7 +246,11 @@ int main(int argc, char **argv)
     card_close();
     panel_close();
     if (sound) {
-        if (!active) puts("OPL not detected. Used native sound.");
+        if (sound==ULTRASOUND) puts(active ? "Gravis UltraSound GF1 active." :
+            "GUS unavailable. Check ULTRASND and card RAM. Used native sound.");
+        else if (active==MIND_SCAPE) printf("Mindscape Music Board at %03Xh.\n",port);
+        else if (active==GAME_BLASTER) printf("CMS / Game Blaster at %03Xh.\n",port);
+        else if (!active) puts("OPL not detected. Used native sound.");
         else if (active==FM_ONLY) puts("FM only. Digital effects inactive.");
         else if (demo) printf("Sound Blaster FM + 8-bit DSP   samples %u\n",card_samples());
         else puts("Sound Blaster FM + 8-bit DSP active.");
