@@ -189,8 +189,13 @@ def dash():
     rect(0,174,319,199,0)
     for y,c in ((172,8),(174,3),(175,1)):
         line(0,y,319,y,c)
+    for x,k,v in [(5,'W','GAS'),(40,'S','BRAKE'),(87,'Q/E','SHIFT'),
+                  (146,'T','STAGE'),(194,'V','CAR')]:
+        key(x,179,k)
+        text(x+len(k)*6+4,179,v,7)
+    text(233,179,'0-60',11)
+    text(305,179,'S',7)
     for y,items in [
-            (179,[('W','GAS'),('S','BRAKE'),('Q/E','SHIFT'),('SPACE','CLUTCH'),('N','NEUT'),('R','RESET')]),
             (190,[('ENTER','IGN'),('M','MUTE'),('F2','SAVE'),('F3','LOAD'),('F4','STOCK'),('ESC','QUIT')])]:
         gap=(320-sum(6*(len(k)+len(v))+6 for k,v in items))//(len(items)+1)
         x=gap
@@ -251,6 +256,68 @@ def digits(f,name,w,h,thick,ink):
     table(f,name,data)
 
 
+def circuit(i):
+    # Two 80-step straights, two 48-step half circles.
+    if i<80:
+        return 200+90*i/80,40,0
+    if i<128:
+        a=radians((i-80)*180/48)
+        return 290+19*sin(a),24+16*cos(a),a
+    if i<208:
+        return 290-90*(i-128)/80,8,radians(180)
+    a=radians((i-208)*180/48)
+    return 200-19*sin(a),24-16*cos(a),a+radians(180)
+
+def vehicle(f):
+    tuning()
+    center(32,5,'WEIGHT',15)
+    rect(64,0,319,57,0)
+    for x,end in [(64,169),(170,319)]:
+        chamfer(x,0,end,57,3,8)
+        chamfer(x+1,1,end-1,56,3,0)
+        line(x+4,2,end-4,2,1)
+    center(117,5,'0-60 MPH',11)
+    chamfer(77,12,156,31,2,8)
+    chamfer(78,13,155,30,1,0)
+    rect(115,26,117,28,15)
+    for y,title,ink in [(36,'LAST',7),(46,'BEST',14)]:
+        text(76,y,title,ink)
+        text(150,y,'S',7)
+    path=[circuit(i) for i in range(256)]
+    for w,c in [(5,8),(4,1)]:
+        for x,y,a in path:
+            ellipse(round(x),round(y),w+1,w,c)
+    for i,(x,y,a) in enumerate(path):
+        if i%6<3: put(round(x),round(y),7)
+    for x in range(199,203):
+        for y in range(36,45):
+            put(x,y,15 if (x//2+y//2)%2 else 0)
+    for x in (241,245,249):
+        line(x,45,x+1,45,14)
+    key(181,49,'A')
+    key(262,49,'K')
+    table(f,'vehicle_panel',encode(packed(0,0,320,58)))
+    table(f,'route',[v for x,y,a in path for v in
+          (round(x)-170,round(y),round(a*4/radians(180))%8)])
+    # Tiny top-down coupe. Zero pixels are transparent.
+    cars=[]
+    for i in range(8):
+        a=radians(i*45)
+        for y in range(-4,5):
+            for x in range(-5,6):
+                u=round(x*cos(a)-y*sin(a)*1.2)
+                v=abs(round(x*sin(a)/1.2+y*cos(a)))
+                c=0
+                if abs(u)<=4 and v<=2:
+                    c=14
+                    if abs(u)==4 and v==2: c=0
+                    elif u==4: c=15
+                    elif u==-4: c=12
+                    elif u in (-2,1) and v<2: c=1
+                    elif abs(u)<=1 and v==0: c=15
+                cars.append(c)
+    table(f,'cars',cars)
+
 def main():
     tuning()
     dash()
@@ -282,6 +349,8 @@ def main():
         f.write(','.join(map(str,offsets))+'};\n')
         vectors = [polar(-135+270*i/180,39) for i in range(181)]
         table(f,'tips',[c for p in vectors for c in p])
+        vehicle(f)
+        digits(f,'clock_font',12,14,2,15)
         digits(f,'gear_font',22,24,4,14)
         digits(f,'rpm_font',8,10,2,15)
         font=[]

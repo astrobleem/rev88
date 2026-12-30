@@ -35,13 +35,11 @@ static void key(int x, int y, const char *name, const char *action)
 
 static void surround(void)
 {
-    int x;
     label(3, 1, 3, "\xb0\xb1\xb2");
     label(6, 1, WHITE, " REV");
     label(10, 1, AQUA, "/88");
     rule(15, 1, 4, GREY);
     label(32, 1, 0x30, " TAB ");
-    label(45, 1, GREY, "/");
     rule(3, 7, 9, 3);
     rule(14, 7, 35, 3);
     rule(51, 7, 26, 3);
@@ -80,6 +78,16 @@ static void surround(void)
     key(60, 23, " F3 ", "LOAD");
     key(69, 21, " F4 ", "STOCK");
     key(69, 23, " ESC ", "QUIT");
+    key(3,14," T ","STAGE");
+    key(15,14," V ","CAR");
+    label(27,14,AQUA,"0-60 MPH");
+    label(46,14,7,"LAST");
+    label(61,14,GOLD,"BEST");
+}
+
+static void faders(void)
+{
+    int x;
     for (x = 0; x < 5; ++x) {
         int left = 3 + 15 * x;
         CELL(left, 19) = INK(0x30) | ('1' + 2 * x);
@@ -214,15 +222,112 @@ static void fader(int i, int n)
     }
 }
 
+static void times(const Motor *m)
+{
+    static int run=-2, last=-1, best=-1, done=-1;
+    char s[6];
+    if (run!=m->elapsed || done!=m->finished) {
+        done=m->finished;
+        track_time(run=m->elapsed,s);
+        label(36,14,done ? 10 : WHITE,run<0 ? "RETRY" : s);
+    }
+    if (last!=m->last) {
+        track_time(last=m->last,s);
+        label(51,14,WHITE,s);
+    }
+    if (best!=m->best) {
+        track_time(best=m->best,s);
+        label(66,14,GOLD,s);
+    }
+}
+
+/* A one-cell car on a CP437 stadium. Keep the rest of the track static. */
+static void vehicle(const Motor *m, int redraw)
+{
+    static int mass, oval, mic, lap, oldx, oldy;
+    static unsigned under;
+    int x,y,n,side;
+    if (redraw) {
+        label(3,18,AQUA,"WEIGHT");
+        key(3,19,"1","-");
+        key(25,19,"2","+");
+        rule(44,17,30,3);
+        rule(44,20,30,3);
+        for (y=18;y<=19;y++) CELL(43,y)=CELL(74,y)=INK(3)|179;
+        CELL(43,17)=INK(AQUA)|218;
+        CELL(43,20)=INK(AQUA)|192;
+        CELL(74,17)=INK(AQUA)|191;
+        CELL(74,20)=INK(AQUA)|217;
+        key(47,18," A ","OVAL");
+        key(61,18," K ","MIC");
+        label(31,18,7,"LAP");
+        oldx=-1;
+    }
+    if (redraw || mass!=m->mass) {
+        char value[8]="0000 KG";
+        mass=m->mass;
+        value[0]=(char)('0'+mass/1000);
+        if (value[0]=='0') value[0]=' ';
+        value[1]=(char)('0'+mass/100%10);
+        label(16,18,GOLD,mass ? value : "   DYNO");
+        rule(7,19,17,3);
+        CELL(7+(mass ? (mass/100-4)*16/26 : 0),19)=INK(GOLD)|219;
+    }
+    if (redraw || oval!=m->oval || mic!=m->mic) {
+        oval=m->oval;
+        mic=m->mic;
+        label(56,18,oval ? 10 : 7,oval ? "ON " : "OFF");
+        label(69,18,mic ? GOLD : 7,mic ? "ON " : "OFF");
+    }
+    if (redraw || lap!=m->lap) {
+        lap=m->lap;
+        n=lap;
+        for (x=36;x>=34;x--) {
+            CELL(x,19)=INK(WHITE)|(n ? '0'+n%10 : ' ');
+            n/=10;
+        }
+    }
+    side=m->position>=128;
+    n=m->position&127;
+    if (n<80) {
+        x=47+n*24/80;
+        y=20;
+    } else {
+        int step=(n-80)*10/48;
+        x=step<4 ? 71+step : step>=6 ? 80-step : 74;
+        y=step<4 ? 20 : step>=6 ? 17 : 23-step;
+    }
+    if (side) { x=117-x; y=37-y; }
+    if (oldx!=x || oldy!=y) {
+        if (oldx>=0) CELL(oldx,oldy)=under;
+        oldx=x;
+        oldy=y;
+        under=CELL(x,y);
+        CELL(x,y)=INK(GOLD)|219;
+    }
+}
+
 static void controls(const Motor *m)
 {
-    if (last_page != m->page) {
+    int redraw=last_page!=m->page;
+    times(m);
+    if (redraw) {
+        int y;
+        if (last_page==VEHICLE || m->page==VEHICLE) {
+            for (y=17;y<=20;y++) {
+                int x;
+                for (x=3;x<77;x++) CELL(x,y)=INK(7)|32;
+            }
+        }
+        if (m->page!=VEHICLE) faders();
         memset(setting, 0xff, sizeof(setting));
-        label(38, 1, m->page ? GREY : AQUA, "ENGINE");
-        label(47, 1, m->page ? AQUA : GREY, "SOUND");
+        label(38,1,m->page==0 ? AQUA : GREY,"ENG");
+        label(42,1,m->page==1 ? AQUA : GREY,"SOUND");
+        label(48,1,m->page==VEHICLE ? AQUA : GREY,"CAR");
         last_page = m->page;
     }
-    if (m->page) {
+    if (m->page==VEHICLE) vehicle(m,redraw);
+    else if (m->page) {
         fader(5, m->firing);
         fader(6, m->exhaust);
         fader(7, m->lag);

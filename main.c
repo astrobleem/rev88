@@ -45,7 +45,14 @@ static int read_keys(void)
     }
     if (card_type && PRESS(0x18)) live.card = (live.card+1)%3; /* O */
     if (PRESS(0x16)) live.metric ^= 1;  /* U */
-    if (PRESS(0x0f)) live.page ^= 1;     /* Tab */
+    if (PRESS(0x0f)) live.page=(live.page+1)%3; /* Tab */
+    if (PRESS(0x2f)) live.page=live.page==VEHICLE ? 0 : VEHICLE; /* V */
+    if (PRESS(0x14)) motor_stage(&live); /* T */
+    if (PRESS(0x1e)) {                    /* A */
+        live.oval ^= 1;
+        live.page=VEHICLE;
+    }
+    if (PRESS(0x25)) live.mic ^= 1;       /* K */
     if (PRESS(0x17)) motor_tune(&live,14); /* I */
     if (PRESS(0x21)) keys |= HOLD;
     if (PRESS(0x26)) keys |= HARD_SOFT;

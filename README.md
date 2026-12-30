@@ -40,26 +40,71 @@ alone. `REV /TWIN /SB` starts layered. On a Tandy, **P** still switches
 the native part between PSG plus speaker, PSG alone and speaker alone.
 **M** mutes everything.
 
+## Compare two launches
+
+1. Press **F4**, **4** for the Blown Big Block, then **V** for the car panel.
+2. Press **T** to stage at idle in first gear and **F** for full throttle.
+   The timer starts on first movement. Shift with **E** if needed.
+3. Press **T** to stage again. The previous finish moves to LAST. Tap **1**
+   four times to remove 400 kg, then **F** to launch again. **2** adds
+   weight. The range is 500–3,000 kg in 100 kg steps. One step below
+   500 selects the original unloaded DYNO roller.
+4. Use **F2** to save the weight and personal best with the tune.
+   **F3** shows each saved build's best and recalls it.
+
+The timer runs on every page. **U** changes the speed display only. The
+finish is always 60 mph, or 96.56 km/h. Braking to rest rearms timing,
+as does staging. The clock counts through shifts and coasting. It uses
+the first moving tick through the first tick at or above 3,284 shaft RPM.
+Results are rounded to hundredths from 60 Hz ticks. At 99.98 s the clock
+reaches its limit. RETRY means the attempt cannot set a record.
+
+A performance edit resets BEST for the new tune and voids a moving
+attempt. LAST retains the most recent finish for comparison. Sound
+edits, units and the trackside mic have no effect on the time. Save
+manually after a personal best to keep it on disk.
+
+## Oval
+
+**A** toggles the oval and shows the car panel. **V** switches between
+car and engine, and **Tab** cycles engine, sound and car. Use the same
+throttle, clutch, shifter and brake. Try **L** for a smooth limiter and
+run the Blown Big Block up to fourth. **K** switches between a stationary
+trackside mic and the regular on-board sound. **M** still mutes all audio.
+
+A 384 m lap has two 120 m straights and two 72 m bends. A tiny car and
+lap counter follow actual gearbox distance. **T** returns to the line.
+The simulated mic sits 9 m outside the middle of the front straight.
+The engine, compressor and gearbox pitches shift with radial velocity.
+The PSG and FM voices also fade with distance. The PC speaker has pitch control only. The
+short Sound Blaster digital effects stay at their original rate and
+level. No microphone input is accessed.
+
 ## Save and load
 
 Press **F4** and a number to start a factory build. Try **4** for the
 supercharged eight or **5** for the turbo five. **F2** opens eight
 personal slots. Press a digit, type a name and press Enter. Occupied
 slots ask for Y to replace. **F3** and a digit recall a saved build.
-Esc cancels. The list shows the redline and estimated peak hp and Nm
-beside the engine on the bench.
+Esc cancels. The list compares induction, weight, estimated peak hp
+and Nm, and personal bests with the current engine.
 
-All programs read the same REV88-1.ENG through REV88-8.ENG files from
-the current DOS directory. Start there with write access. Each 41-byte
-file stores the version, a 16-character name, 17 settings and two check
-bytes. Move a tune by copying its file to any free slot. A save uses a
-verified temporary file and keeps the previous build as a backup during
-replacement. See README.TXT for disk error recovery.
+All programs use REV88-1.ENG through REV88-8.ENG in the current DOS
+directory. Start there with write access. Move a tune by copying its file
+to any free slot. A save uses a verified temporary file and keeps the
+previous build as a backup during replacement. See README.TXT for disk
+error recovery.
 
-Loading restarts in neutral. Your tune includes both pages, the base
-curve, limiter, pops and Tandy mix. The PC programs preserve the mix for
-the next Tandy session. Units, card routing, mute and /TWIN stay local.
-The keyboard, timer and sound card IRQ hooks are removed for the garage.
+The original 41-byte files load at 1,400 kg with no record. They keep
+that format until a custom weight or best time is saved. Version 2 is
+44 bytes. Before the two check bytes it adds mass in 100 kg steps (zero
+for DYNO) and the best tick count as a little-endian word. Older releases
+cannot read version 2. Make a copy before updating a shared disk.
+
+Loading restarts in neutral. The engine, boost, limiter, pops, sound
+settings, weight, best time and Tandy mix travel with the build. Units,
+card routing, mute, Oval, mic and /TWIN stay local. The keyboard, timer and
+sound card IRQ hooks are removed for the garage.
 
 ## Build
 
@@ -111,38 +156,51 @@ practical subset in the DOS build.
 | Forced induction | Natural, turbo or belt blower, adjustable boost, turbo lag, whine, hiss or flutter |
 | Transmission | Six fixed ratios, automatic clutch slip, manual clutch override, neutral, throttle latch and roller brake |
 | Limiter | Timed ignition cuts with adjustable duration or smooth RPM hold |
-| Measurements | Roller speed, estimated live and peak mechanical hp and Nm, full-load plot and RPM cursor in graphics modes |
+| Vehicle | Adjustable mass, timed 0–60 runs, saved best times and Oval with a switchable trackside mic |
+| Measurements | Speed, estimated live and peak mechanical hp and Nm, full-load plot and RPM cursor in graphics modes |
 
 The reference also exposes bank angle, separate header, collector, pipe,
-muffler and valve settings, detailed pop and crack timing, mass, final
-drive, traction control, listening position and room effects. Those
+muffler and valve settings, detailed pop and crack timing, final drive,
+traction control, listening position and room effects. Those
 individual controls, the large car catalog, gamepad, recording, tunnel,
-flyby and oval modes are omitted. Firing patterns shape a chip effect.
+and one-shot flyby modes are omitted. Firing patterns shape a chip effect.
 There is no cylinder-by-cylinder pressure simulation or acoustic pipe model.
 
 ## What determines acceleration?
 
-Every build turns the same dyno roller. At 60 Hz the simulation scales
-the torque available at the current RPM and boost by throttle, then
-multiplies by the selected gear ratio and applies a fixed inertia and
-losses. Lower gears pull harder. Each additional cylinder moves the
-center of the torque curve up by 100 RPM and changes the firing sound.
-The flywheel setting controls free-rev inertia with the clutch open or
-in neutral. There is no separate engine or vehicle weight.
+Vehicle mode starts at 1,400 kg. At 60 Hz the simulation multiplies
+available torque by throttle and gearing. An approximate wheel force of
+11 times geared torque in Nm includes the final drive, tire radius and
+drivetrain losses. Rolling resistance, speed-squared air drag and engine
+braking oppose that force. Dividing the net force by vehicle mass gives
+acceleration. Fractional shaft RPM carries forward between ticks. There
+is no traction limit, so high-power lightweight builds can be very fast.
 
-The speedometer converts gearbox output RPM using a 4.08 final drive
-and a 2.00 m tire circumference. At 3,400 shaft RPM it reads 100 km/h
-or 62 MPH. The roller coasts through shifts, in neutral and with the
-clutch disengaged. Revs alone cannot start it moving.
+Each additional cylinder shifts the center of the torque curve by 100 RPM.
+The flywheel setting controls free-rev inertia. The speedometer assumes
+a 4.08 final drive and 2.00 m tire circumference. At 3,400 shaft RPM it
+reads 100 km/h or 62 MPH. Selecting DYNO restores the original roller.
 
-For example, after two seconds at idle, press gas and shift into first
-on the same tick. The Blown Big Block reaches 60 MPH in about 0.77 s,
-the Turbo Six in 1.35 s and the Twin Cam Four in 2.70 s. These times
-use the first tick at or above 3,284 shaft RPM, before display rounding.
-They measure roller spin-up. The bench omits road traction and air drag.
+These simulated 0–60 mph times use **T**, then full throttle with
+upshifts 100 RPM below redline. The vehicle test repeats the comparison
+across all eight factory builds.
+
+| Build | 1,000 kg | 1,400 kg | 2,000 kg |
+| --- | ---: | ---: | ---: |
+| Blown Big Block | 1.78 s | 2.48 s | 3.55 s |
+| Turbo Six | 3.13 s | 4.38 s | 6.30 s |
+| Rally Five | 3.33 s | 4.60 s | 6.55 s |
+| Grand Tourer V12 | 3.43 s | 4.83 s | 6.95 s |
+| Pushrod Eight | 3.83 s | 5.40 s | 7.78 s |
+| Boosted Triple | 5.43 s | 7.65 s | 11.07 s |
+| Twin Cam Four | 6.68 s | 9.43 s | 13.72 s |
+| Sunday Single | 19.82 s | 28.78 s | 43.70 s |
 
 ## How it works
 
+* track.c measures each run and integrates distance for the oval.
+  A lookup table maps track position to direction and distance so the
+  8088 can approximate Doppler shift without floating point.
 * motor.c runs at 60 Hz on libtandy's IRQ0 service. A roller retains
   angular speed through shifts. The clutch, rev cut and gear ratio
   determine how strongly it couples to the engine. Flywheel mass controls
@@ -180,21 +238,24 @@ They measure roller spin-up. The bench omits road traction and air drag.
 ```sh
 mkdir -p build
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ilibtandy/include \
-  tests/test.c motor.c dyno.c synth.c libtandy/src/lt_chip.c \
+  tests/test.c motor.c track.c dyno.c synth.c libtandy/src/lt_chip.c \
   libtandy/src/lt_keys.c -o build/test
 ./build/test
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ilibtandy/include \
-  tests/saves.c builds.c factory.c motor.c dyno.c synth.c \
+  tests/saves.c builds.c factory.c motor.c track.c dyno.c synth.c \
   libtandy/src/lt_chip.c -o build/saves
 ./build/saves
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
-  tests/audio.c fm.c motor.c factory.c dyno.c -o build/audio
+  tests/audio.c fm.c motor.c track.c factory.c dyno.c -o build/audio
 ./build/audio
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
+  tests/vehicle.c motor.c track.c factory.c dyno.c -o build/vehicle
+./build/vehicle
 ```
 
-All three tests also run as Watcom DOS executables. The save test creates
+All four tests also run as Watcom DOS executables. The save test creates
 a new SAVETEST directory and refuses to reuse an existing one. It checks
-malformed files, slot conflicts and round trips of all eight factory
+old and new formats, malformed files, slot conflicts and round trips of all eight factory
 builds, comparing both PSG command streams under identical inputs.
 
 The engine test checks speed conversion, roller inertia, tuning limits,

@@ -47,9 +47,17 @@ static const Byte header[] = {'R','E','V','8','8',1};
 enum {
     CONTROLS = sizeof(settings) / sizeof(settings[0]),
     FIRST = sizeof(header) + NAME_LENGTH,
-    CHECK = FIRST + CONTROLS,
-    RECORD = CHECK + 2
+    EXTRA = FIRST + CONTROLS,
+    LEGACY = EXTRA + 2,
+    RECORD = LEGACY + 3
 };
+
+/* Keep default-weight builds without a time readable on older releases.
+   Version 2 adds a mass index and a little-endian 60 Hz best time. */
+static int record_size(const Byte *data)
+{
+    return data[5]==1 ? LEGACY : RECORD;
+}
 
 int build_character(int c)
 {
@@ -59,7 +67,7 @@ int build_character(int c)
 
 static int pack(const Build *b, Byte *data)
 {
-    int i, v, nonblank = 0, sum = 0, rolling = 0;
+    int i, v, check, nonblank = 0, sum = 0, rolling = 0;
     memset(data, 0, RECORD);
     memcpy(data, header, sizeof(header));
     for (i = 0; i < NAME_LENGTH && b->name[i]; ++i) {
@@ -75,21 +83,34 @@ static int pack(const Build *b, Byte *data)
             return BUILD_BAD;
         data[FIRST + i] = (Byte)((v - s->min) / s->step);
     }
-    for (i = 0; i < CHECK; ++i) {
+    if (b->motor.mass!=STOCK_KG || b->motor.best) {
+        int kg=b->motor.mass, time=b->motor.best;
+        if ((kg && (kg<500 || kg>3000 || kg%100)) || time<0 || time>MAX_TIME)
+            return BUILD_BAD;
+        data[5]=2;
+        data[EXTRA]=(Byte)(kg/100);
+        data[EXTRA+1]=(Byte)time;
+        data[EXTRA+2]=(Byte)(time>>8);
+    }
+    check=record_size(data)-2;
+    for (i = 0; i < check; ++i) {
         sum = (sum + data[i]) % 255;
         rolling = (rolling + sum) % 255;
     }
-    data[CHECK] = (Byte)sum;
-    data[CHECK + 1] = (Byte)rolling;
+    data[check] = (Byte)sum;
+    data[check + 1] = (Byte)rolling;
     return BUILD_OK;
 }
 
 static int read_record(const char *path, Byte *data)
 {
     FILE *fp = fopen(path, "rb");
+    size_t n;
     int rc;
     if (!fp) return errno == ENOENT ? BUILD_EMPTY : BUILD_IO;
-    rc = fread(data, 1, RECORD, fp) == RECORD && getc(fp) == EOF
+    memset(data,0,RECORD);
+    n=fread(data,1,RECORD,fp);
+    rc = n == (size_t)record_size(data) && getc(fp) == EOF
         ? BUILD_OK : BUILD_BAD;
     if (ferror(fp)) rc = BUILD_IO;
     if (fclose(fp)) rc = BUILD_IO;
@@ -115,6 +136,11 @@ int build_read(int slot, Build *out)
         if (v > (s->max - s->min) / s->step) return BUILD_BAD;
         v = s->min + v * s->step;
         memcpy((Byte *)&b.motor + s->offset, &v, sizeof(v));
+    }
+    if (data[5]==2) {
+        if (data[EXTRA+2] > (MAX_TIME>>8)) return BUILD_BAD;
+        b.motor.mass=data[EXTRA]*100;
+        b.motor.best=data[EXTRA+1]+(data[EXTRA+2]<<8);
     }
     /* Re-encoding checks the signature, version, name padding and sums. */
     if (pack(&b, canonical) || memcmp(data, canonical, RECORD)) return BUILD_BAD;
@@ -150,7 +176,7 @@ int build_write(int slot, const Build *new_build, const Build *previous)
 {
     char path[] = "REV88-1.ENG", tmp[] = "REV88-1.TMP", bak[] = "REV88-1.BAK";
     Byte data[RECORD], old[RECORD];
-    int fd, rc;
+    int fd, rc, length;
 #ifdef __DOS__
     struct _diskfree_t disk;
 #endif
@@ -170,7 +196,8 @@ int build_write(int slot, const Build *new_build, const Build *previous)
     fd = open(tmp, O_CREAT | O_EXCL | O_WRONLY, 0600);
 #endif
     if (fd < 0) return errno == EEXIST ? BUILD_BUSY : BUILD_IO;
-    rc = write(fd, data, RECORD) == RECORD ? BUILD_OK : BUILD_IO;
+    length=record_size(data);
+    rc = write(fd, data, length) == length ? BUILD_OK : BUILD_IO;
     if (close(fd)) rc = BUILD_IO;
     if (!rc && matches(tmp, data)) rc = BUILD_IO;
     if (!rc) rc = matches(path, previous ? old : NULL);

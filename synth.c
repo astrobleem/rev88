@@ -87,8 +87,8 @@ void exhaust(lt_chip *chip, const Motor *m)
        pressure while the belt drive follows RPM even on overrun. */
     if (m->whine && (m->induction == 2 ||
                      (m->induction == 1 && m->boost))) {
-        upper = m->induction == 2 ? 150 + (m->rpm >> 2)
-                                  : 400 + 2 * body + m->boost * 18;
+        upper = m->induction == 2 ? track_hz(m,150+(m->rpm>>2))
+                                  : track_hz(m,400+m->boost*18) + 2*body;
         hollow = 16 - m->whine - ((m->whine + 1) >> 1) - (m->boost >> 3);
     }
     if (m->shift || m->cut) {
@@ -114,12 +114,16 @@ void exhaust(lt_chip *chip, const Motor *m)
             noise += 7;
         }
     }
+    low+=m->level;
+    hollow+=m->level;
+    air+=m->level;
+    noise+=m->level;
     /* Fade in as each partial enters the chip's pitch range. */
     tone(chip, 0, growl, low +
          (growl < 125 ? (125 - growl) / 3 : 0));
     tone(chip, 1, upper, hollow +
          (upper < 120 ? (120 - upper) / 3 : 0));
-    tone(chip, 2, pulse * 15, air);
+    tone(chip, 2, pulse * 15U, air);
     lt_noise(chip, OWNER, (lt_u8)mode, 0);
     /* At very low RPM the noise channel may be the only audible one. */
     level(chip, 3, noise > 14 ? 14 : noise);
@@ -146,14 +150,15 @@ void second_bank(lt_chip *chip, const Motor *m)
     volume = 13 - load - m->exhaust;
     if (m->cut || m->shift) volume = 14;
 
+    volume+=m->level;
     /* Independent bank and valvetrain, third oscillator clocks the LFSR. */
     tone(chip,0,pitch*2 + 5 + offset,volume + (pitch < 55 ? 5 : 0));
-    tone(chip,1,140 + m->shaft/7 + m->rpm/12,
-         m->gear && !m->clutch ? 15 - m->whine + (m->shift ? 2 : 0) : 15);
+    tone(chip,1,track_hz(m,140 + m->shaft/7 + m->rpm/12),
+         m->gear && !m->clutch ? 15 - m->whine + (m->shift ? 2 : 0) + m->level : 15);
     if (m->pop || m->vent) {
         tone(chip,2,900 + m->pop*100 + m->vent*125,15);
         lt_noise(chip,OWNER,7,0);
-        level(chip,3,m->pop ? 4 : m->bov ? 12 - m->vent/4 : 15);
+        level(chip,3,(m->pop ? 4 : m->bov ? 12 - m->vent/4 : 15)+m->level);
     } else {
         tone(chip,2,rumble*15,15);
         lt_noise(chip,OWNER,3,0);

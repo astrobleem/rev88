@@ -47,7 +47,47 @@ TRY THIS
 4. Hit E to load the engine in first. Tap E again near
    redline. Q shifts down. U swaps MPH and KM/H.
 5. Hit S to cancel the throttle latch and slow the roller.
-   N returns to neutral. Tab changes the five tuning controls.
+   N returns to neutral. Tab cycles ENGINE, SOUND and CAR.
+
+TRY A TIMED RUN
+---------------
+1. Press F4 then 4 for the Blown Big Block. Press V for CAR.
+2. T stages at idle in first gear. Tap F for full throttle.
+   The clock starts with movement and freezes at 60 MPH.
+   Tap E near redline if your engine needs another gear.
+3. Press T again. Your last result moves to LAST. Press 1
+   four times to take the car from 1400 kg to 1000 kg.
+   Tap F and compare. Try 2 to add the weight back.
+4. Use F2 to save your build with its BEST time. Saving is
+   manual. Use F3 to bring the tune and its record back.
+
+The number at the foot of the graphics dash is the same
+clock. It works on every page. It always targets 60 MPH,
+even with KM/H selected. Times use 60 Hz ticks rounded to
+hundredths. No time is recorded for a neutral blip. A full
+stop rearms the clock. T also clears any throttle latch.
+
+BEST follows your tune. Changing performance settings or
+mass clears BEST, keeps the last finish for comparison and
+voids a moving attempt. RETRY also appears after 99.98 s.
+Press T or come to a full stop. Sound, mic and display
+changes leave records alone.
+
+OVAL AND TRACKSIDE MIC
+----------------------
+A       Toggle the 384 m oval and show CAR.
+K       Switch the trackside microphone on or off.
+V       Switch between CAR and ENGINE.
+1 / 2   On CAR, remove / add 100 kg. Range 500-3000 kg.
+        One step below 500 selects the old DYNO roller.
+T       Stage a new run and return to the start line.
+
+Try F4 then 4, press L for a smooth limit, then A, T and F.
+Shift up to fourth. The car circles at your current speed.
+Listen to the pitch rise on approach and drop as it passes
+the mic halfway down the front straight. K brings the sound
+back on board without stopping the lap. M mutes everything.
+The mic is a listening effect. It uses no recording input.
 
 YOUR GARAGE
 -----------
@@ -68,9 +108,10 @@ new name, Backspace to edit or Enter to keep the old name.
 Press Y to confirm replacement. N or Esc cancels.
 
 The bench pauses in these menus. Loading starts in neutral
-with the throttle off. Both tuning pages, base engine, boost,
+with the throttle off. The engine, weight, best time, boost,
 limiter, pops and Tandy P mix come back. Units, card output,
-mute and /TWIN stay local. Factory builds keep your P mix.
+mic, Oval, mute and /TWIN stay local. Factory builds keep
+your P mix and start at 1400 kg with no record.
 
 FACTORY BUILDS
 --------------
@@ -83,18 +124,20 @@ FACTORY BUILDS
 7  Grand Tourer V12  Even firing, soft limiter, no pops
 8  Boosted Triple    Quick spool, 18 psi and a short cut
 
-The HP and NM columns show estimated peaks. RPM is the
-limiter setting. ON BENCH shows your current tune. Factory
-builds are built in. All eight save slots are yours.
+The garage shows induction, weight in kg, estimated peak HP
+and NM, and the best 0-60 time. ON BENCH shows your current
+tune. All eight save slots are yours.
 
 SAVE FILES
 ----------
 Run from a writable DOS directory. All versions share the
-same 41-byte files, REV88-1.ENG through REV88-8.ENG, on the
-current drive in the current directory. To share a build,
-copy its file to a free slot on the other disk. Change the
-digit in the filename if needed. The PC versions preserve
-Tandy mix settings. Existing garage saves still work.
+files REV88-1.ENG through REV88-8.ENG on the current drive
+in the current directory. To share a build, copy its file to
+a free slot on the other disk. Change the digit in the
+filename if needed. The PC versions preserve
+Tandy mix settings. Older 41-byte builds load at 1400 kg.
+A custom weight or a best time uses a 44-byte save that
+needs this release. Keep copies for your older versions.
 
 Allow one free cluster for a temporary file when saving.
 Bad files are marked invalid and cannot be overwritten in
@@ -158,17 +201,18 @@ the bar above HOLD shows throttle. The right bar shows boost.
 
 HOW FAST?
 ---------
-The speed display follows the dyno roller. We assume a tire
+Speed follows gearbox output. We assume a tire
 circumference of 2 meters and a 4.08 final drive. Neutral
 blips at rest read zero. During shifts and with the clutch
 in, the roller keeps spinning. Press S to slow it down.
 
-Every engine turns the same roller. The torque curve,
-throttle, boost and gearing determine how fast it spins up.
+The torque curve, throttle, boost, gear ratio and vehicle
+weight determine how fast you accelerate. Vehicle mode adds
+rolling resistance and air drag. DYNO keeps the old load.
 Cylinders change the sound and move the torque peak. A light
 flywheel helps the engine rev freely. Try F4 then 3 in
 neutral, then compare it with F4 then 4 under load. There
-is no vehicle weight, tire slip or wind resistance.
+is no tire grip limit. These times are for comparing tunes.
 
 Default engines are a pushrod eight, turbo inline six and
 twin-cam four. The base name stays put when you change

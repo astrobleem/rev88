@@ -77,7 +77,7 @@ void fm_play(const Motor *m)
     static const signed char lope[] = {0,-4,2,1,3,-1,1,-2};
     int p, beat, pulse, lift, air, whine, rasp;
     unsigned t=m->ticks;
-    trim=m->card==2 ? 4 : 0;
+    trim=(m->card==2 ? 4 : 0)+m->level*3;
     if (m->muted || m->state==OFF) {
         fm_silence();
         return;
@@ -107,8 +107,8 @@ void fm_play(const Motor *m)
         if (m->whine && m->induction==2) whine=145+(m->rpm>>2);
         if (m->whine && m->induction==1 && m->boost)
             whine=380+(m->rpm>>3)+m->boost*24;
-        voice_hz(2,whine,44-m->whine*4-(m->boost>>2)+lift/2);
-        voice_hz(3,m->gear && !m->clutch ? 90+m->shaft/8+m->rpm/16 : 0,
+        voice_hz(2,track_hz(m,whine),44-m->whine*4-(m->boost>>2)+lift/2);
+        voice_hz(3,m->gear && !m->clutch ? track_hz(m,90+m->shaft/8+m->rpm/16) : 0,
                  38-m->gear+lift/2);
     }
     air=0;
@@ -117,7 +117,7 @@ void fm_play(const Motor *m)
         air=65+42*m->pop;
         rasp=15-m->exhaust;
     } else if (m->induction==1 && m->bov && m->vent) {
-        air=260+24*m->vent;
+        air=track_hz(m,260+24*m->vent);
         rasp=40-m->vent+((m->bov==2 && (m->vent&2)) ? 19 : 0);
     } else if (m->throttle && !lift) {
         air=p+beat;

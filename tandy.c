@@ -40,10 +40,30 @@ void voice(const Motor *m)
 
 #endif
 
+static void unpack(const Byte *r, int lines)
+{
+    unsigned b, count = 0, repeats = 0;
+    int y;
+    for (y=0; y<lines; ++y) {
+        for (b=0; b<160; ++b) {
+            if (!count) {
+                repeats = *r & 128;
+                count = *r++ & 127;
+            }
+            video[row[y]+b] = *r;
+            --count;
+            if (!repeats || !count) ++r;
+        }
+    }
+    DIRTY(0,0,320,lines);
+}
+
 int panel_open(int option)
 {
-    const Byte *r = cockpit;
-    unsigned y, b, count = 0, repeats = 0;
+    unsigned y;
+#ifndef PC_GRAPHICS
+    unsigned b;
+#endif
 #ifdef PC_GRAPHICS
     if (!ga_open(&app.screen,option)) return 0;
     ga_mark(0,0,320,200);
@@ -61,18 +81,8 @@ int panel_open(int option)
 #endif
     video = app.screen.pixels;
     speaker_stop();
-    for (y = 0; y < 200; ++y) {
-        row[y] = (y & 3) * 8192U + (y >> 2) * 160;
-        for (b = 0; b < 160; ++b) {
-            if (!count) {
-                repeats = *r & 128;
-                count = *r++ & 127;
-            }
-            video[row[y]+b] = *r;
-            --count;
-            if (!repeats || !count) ++r;
-        }
-    }
+    for (y=0; y<200; ++y) row[y]=(y & 3)*8192U+(y >> 2)*160;
+    unpack(cockpit,200);
     return 1;
 }
 
@@ -155,7 +165,7 @@ static void dial(int slot, int value, int low, int high)
     }
 }
 
-static void setting(int i, int value, int page)
+static void setting(int i, int value, int page, int redraw)
 {
     static const char *const titles[] = {
         "CYLINDERS","TORQUE","IDLE RPM","REDLINE","FLYWHEEL",
@@ -167,8 +177,8 @@ static void setting(int i, int value, int page)
     static int last[5] = {-1,-1,-1,-1,-1};
     int x = 64*i, k = 5*page+i;
     int id = value + 10000*page;
-    if (last[i] == id) return;
-    if (last[i] < 0 || (last[i] >= 10000) != page) {
+    if (!redraw && last[i] == id) return;
+    if (redraw || last[i] < 0 || (last[i] >= 10000) != page) {
         int n = 0;
         while (titles[k][n]) ++n;
         label(x+2,5,"          ",0);
@@ -187,18 +197,109 @@ static void setting(int i, int value, int page)
     } else number(x+20,46,value,4,k==3 ? 12 : 11);
 }
 
+/* Restore just the previous car footprint, including any track markings. */
+static void car(int pos, int redraw)
+{
+    static int old=-1, x, y;
+    static Byte under[9][6];
+    const Byte *sprite;
+    int i,j,left;
+    if (!redraw && old==pos) return;
+    if (!redraw && old>=0) {
+        for (j=0;j<9;j++) _fmemcpy(video+row[y+j]+(x>>1),under[j],6);
+        DIRTY(x,y,12,9);
+    }
+    old=pos;
+    left=165+route[3*pos];
+    x=left&~1;
+    y=route[3*pos+1]-4;
+    sprite=cars+99*route[3*pos+2];
+    for (j=0;j<9;j++) {
+        _fmemcpy(under[j],video+row[y+j]+(x>>1),6);
+        for (i=0;i<11;i++,sprite++)
+            if (*sprite) lt_gfx_put(&app.screen,left+i,y+j,*sprite);
+    }
+    DIRTY(x,y,12,9);
+}
+
+static void vehicle(const Motor *m, int redraw)
+{
+    static int mass, last, best, lap, oval, mic, elapsed, state;
+    int status=m->elapsed<0 ? 0 : m->finished ? 1 : m->elapsed ? 2 : 3;
+    static const char *const lights[]={"RETRY"," DONE","  RUN","READY"};
+    char s[6];
+    if (redraw || mass!=m->mass) {
+        mass=m->mass;
+        dial(0,mass ? mass/100-4 : 0,0,26);
+        if (mass) {
+            number(12,46,mass,4,15);
+            label(42,46,"KG",11);
+        } else label(12,46," DYNO  ",14);
+    }
+    if (redraw || elapsed!=m->elapsed) {
+        int i;
+        elapsed=m->elapsed;
+        if (elapsed>0) track_time(elapsed,s);
+        else strcpy(s," 0.00");
+        for (i=0;i<5;i++) {
+            if (i==2) continue;
+            blit(84+14*i+(i<2 ? 0 : -6),15,6,14,clock_font,
+                 s[i]==' ' ? 11 : s[i]-'0');
+        }
+    }
+    if (redraw || last!=m->last) {
+        track_time(last=m->last,s);
+        label(114,36,s,15);
+    }
+    if (redraw || best!=m->best) {
+        track_time(best=m->best,s);
+        label(114,46,s,14);
+    }
+    if (redraw || oval!=m->oval) {
+        oval=m->oval;
+        label(192,49,oval ? "OVAL ON " : "OVAL OFF",oval ? 10 : 7);
+        label(208,21,oval ? "LAP" : "   ",11);
+        label(230,21,"   ",0);
+        lap=0;
+    }
+    if (oval && lap!=m->lap) number(230,21,lap=m->lap,3,15);
+    if (redraw || state!=status) {
+        state=status;
+        label(256,21,lights[status],status==0 ? 12 : status==1 ? 10 : 15);
+    }
+    if (redraw || mic!=m->mic) {
+        mic=m->mic;
+        label(272,49,mic ? "MIC ON " : "MIC OFF",mic ? 14 : 7);
+    }
+    car(m->position,redraw);
+}
+
 static void tune(const Motor *m)
 {
-    static int page=-1;
-    if (page != m->page) {
-        page = m->page;
-        label(34,63,page ? "SOUND " : "ENGINE",11);
+    static int page=-1, timer=-2, done=-1;
+    int redraw=page!=m->page;
+    if (timer!=m->elapsed || done!=m->finished) {
+        char s[6];
+        timer=m->elapsed;
+        done=m->finished;
+        track_time(timer,s);
+        label(268,179,timer<0 ? "RETRY" : s,done ? 14 : 15);
     }
-    setting(0,page ? m->firing : m->cylinders,page);
-    setting(1,page ? m->exhaust : m->torque,page);
-    setting(2,page ? m->lag : m->idle,page);
-    setting(3,page ? m->bov : m->redline,page);
-    setting(4,page ? m->whine : m->flywheel,page);
+    if (redraw) {
+        if (m->page==VEHICLE) unpack(vehicle_panel,58);
+        else if (page==VEHICLE) unpack(cockpit,58);
+        page = m->page;
+        label(34,63,page==VEHICLE ? "CAR   " : page ? "SOUND " : "ENGINE",11);
+    }
+    if (page==VEHICLE) {
+        vehicle(m,redraw);
+        return;
+    }
+    setting(0,page ? m->firing : m->cylinders,page,redraw);
+    setting(1,page ? m->exhaust : m->torque,page,redraw);
+    setting(2,page ? m->lag : m->idle,page,redraw);
+    setting(3,page ? m->bov : m->redline,page,redraw);
+    setting(4,page ? m->whine : m->flywheel,page,redraw);
 }
 
 static void gear(int n)
