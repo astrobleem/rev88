@@ -1,0 +1,283 @@
+/* Run in a writable directory. Never use the caller's actual slots. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#if defined(__DOS__) || defined(_WIN32)
+#include <direct.h>
+#define NEWDIR(path) mkdir(path)
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#define NEWDIR(path) mkdir(path, 0700)
+#endif
+#include "builds.h"
+#include "synth.h"
+
+#define TEST(x) do { if (!(x)) { \
+    printf("Save test failed at line %d: %s\n", __LINE__, #x); \
+    exit(1); } } while (0)
+
+#define ENG "REV88-1.ENG"
+#define TMP "REV88-1.TMP"
+#define BAK "REV88-1.BAK"
+typedef unsigned char Byte;
+
+/* Independent fixture, all controls at maximum including the name size. */
+static const Byte maximum[41] = {
+    'R','E','V','8','8',1,
+    'M','Y',' ','6','.','2','+','V','8','-','R','A','C','E',' ','9',
+    2,11,24,20,45,20,2,20,1,7,1,2,5,5,2,5,2,199,135
+};
+
+static void put(const char *path, const Byte *data, size_t len)
+{
+    FILE *fp = fopen(path, "wb");
+    TEST(fp);
+    TEST(fwrite(data, 1, len, fp) == len);
+    TEST(!fclose(fp));
+}
+
+static void verify(const char *path, const Byte *data)
+{
+    Byte buf[41];
+    FILE *fp = fopen(path, "rb");
+    TEST(fp);
+    TEST(fread(buf, 1, sizeof(buf), fp) == sizeof(buf));
+    TEST(!memcmp(data, buf, sizeof(buf)));
+    TEST(getc(fp) == EOF && !ferror(fp));
+    TEST(!fclose(fp));
+}
+
+static void sums(Byte *data)
+{
+    int i, a = 0, b = 0;
+    for (i = 0; i < 39; ++i) {
+        a += data[i];
+        b += a;
+        b %= 255;
+    }
+    data[39] = (Byte)(a % 255);
+    data[40] = (Byte)b;
+}
+
+static void failed_read(int slot, int expected)
+{
+    Build b;
+    Byte before[sizeof(b)];
+    memset(&b, 0x55, sizeof(b));
+    memcpy(before, &b, sizeof(b));
+    TEST(build_read(slot, &b) == expected);
+    TEST(!memcmp(before, &b, sizeof(b)));
+}
+
+static void corrupt(void)
+{
+    int i;
+    Byte data[42];
+    memcpy(data, maximum, 41);
+    data[41] = 0;
+    put(ENG, data, 42);
+    failed_read(1, BUILD_BAD);
+    put(ENG, data, 40);
+    failed_read(1, BUILD_BAD);
+    put(ENG, data, 0);
+    failed_read(1, BUILD_BAD);
+    /* Recompute valid sums on bad fields to exercise range checks. */
+    for (i = 0; i < 41; ++i) {
+        memcpy(data, maximum, 41);
+        if (i < 6 || i >= 39) ++data[i];
+        else if (i < 22) data[i] = '*';
+        else ++data[i];
+        if (i < 39) sums(data);
+        put(ENG, data, 41);
+        failed_read(1, BUILD_BAD);
+    }
+    memcpy(data, maximum, 41);
+    data[8] = 0;    /* nonzero padding after terminator */
+    sums(data);
+    put(ENG, data, 41);
+    failed_read(1, BUILD_BAD);
+    memset(data + 6, ' ', 16);
+    sums(data);
+    put(ENG, data, 41);
+    failed_read(1, BUILD_BAD);
+    TEST(!remove(ENG));
+}
+
+static void saves(void)
+{
+    Build b, original, loaded;
+    Byte minimum[41];
+    Motor *m;
+    int i;
+    char path[] = "REV88-1.ENG";
+    for (i = 0; i < 256; ++i) {
+        const char *allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -+.";
+        TEST(!!build_character(i) == (i && strchr(allowed, i) != NULL));
+    }
+    failed_read(0, BUILD_BAD);
+    failed_read(9, BUILD_BAD);
+    failed_read(1, BUILD_EMPTY);
+    TEST(build_read(1, NULL) == BUILD_BAD);
+    TEST(build_write(1, NULL, NULL) == BUILD_BAD);
+    put(ENG, maximum, 41);
+    TEST(!build_read(1, &original));
+    m = &original.motor;
+    TEST(!strcmp(original.name, "MY 6.2+V8-RACE 9"));
+    TEST(m->engine == 2 && m->cylinders == 12 && m->torque == 700);
+    TEST(m->idle == 1600 && m->redline == 8500 && m->flywheel == 24);
+    TEST(m->induction == 2 && m->psi == 20 && m->soft && m->cut_ticks == 9);
+    TEST(m->pops && m->firing == 2 && m->exhaust == 5 && m->lag == 5);
+    TEST(m->bov == 2 && m->whine == 5 && m->mix == 2);
+    TEST(m->state == CRANK && m->starter == 29 && !m->gear && !m->ticks);
+    TEST(build_write(0, &original, NULL) == BUILD_BAD);
+    TEST(build_write(9, &original, NULL) == BUILD_BAD);
+    b = original;
+    memset(b.name, 'A', sizeof(b.name));
+    TEST(build_write(1, &b, &original) == BUILD_BAD);
+    strcpy(b.name, "  ");
+    TEST(build_write(1, &b, &original) == BUILD_BAD);
+    strcpy(b.name, "BAD!");
+    TEST(build_write(1, &b, &original) == BUILD_BAD);
+    strcpy(b.name, "A");
+    b.motor.torque = 699;
+    TEST(build_write(1, &b, &original) == BUILD_BAD);
+    b.motor.torque = -1;
+    TEST(build_write(1, &b, &original) == BUILD_BAD);
+    b.motor.torque = 725;
+    TEST(build_write(1, &b, &original) == BUILD_BAD);
+    verify(ENG, maximum);
+
+    /* A one-letter name and every control at its minimum. */
+    memset(minimum, 0, sizeof(minimum));
+    memcpy(minimum, maximum, 6);
+    minimum[6] = 'A';
+    sums(minimum);
+    put("REV88-2.ENG", minimum, 41);
+    TEST(!build_read(2, &b));
+    TEST(!remove("REV88-2.ENG"));
+    TEST(!strcmp(b.name, "A"));
+    TEST(b.motor.torque == 100 && b.motor.idle == 600 && b.motor.cylinders == 1);
+    TEST(!b.motor.engine && b.motor.redline == 4000 && b.motor.flywheel == 4);
+    TEST(b.motor.cut_ticks == 2 && !b.motor.pops && !b.motor.mix);
+    b.motor.gear = 5;
+    b.motor.rpm = 3200;
+    b.motor.hold = b.motor.muted = b.motor.boost = b.motor.ticks = 1;
+    TEST(build_write(1, &b, NULL) == BUILD_CHANGED);
+    TEST(build_write(1, &b, &b) == BUILD_CHANGED);
+    verify(ENG, maximum);
+    put(TMP, minimum, 41);
+    TEST(build_write(1, &b, &original) == BUILD_BUSY);
+    verify(TMP, minimum);
+    TEST(!remove(TMP));
+    put(BAK, minimum, 41);
+    TEST(build_write(1, &b, &original) == BUILD_BUSY);
+    verify(BAK, minimum);
+    TEST(!remove(BAK));
+    verify(ENG, maximum);
+    TEST(!build_write(1, &b, &original));
+    verify(ENG, minimum);
+    TEST(build_write(1, &original, &original) == BUILD_CHANGED);
+    TEST(!build_read(1, &loaded));
+    m = &loaded.motor;
+    TEST(!m->gear && !m->rpm && !m->hold && !m->muted && !m->ticks && !m->boost);
+    TEST(!build_write(1, &original, &loaded));
+    verify(ENG, maximum);
+    TEST(!remove(ENG));
+    TEST(build_write(1, &b, &original) == BUILD_CHANGED);
+    put(ENG, maximum, 17);
+    TEST(build_write(1, &b, &original) == BUILD_CHANGED);
+    TEST(build_write(1, &b, NULL) == BUILD_CHANGED);
+    failed_read(1, BUILD_BAD);
+    TEST(!remove(ENG));
+    TEST(!NEWDIR(ENG));
+    failed_read(1, BUILD_IO);
+    TEST(build_write(1, &b, NULL) == BUILD_IO);
+    TEST(!rmdir(ENG));
+    for (i = 1; i <= SLOT_COUNT; ++i) {
+        failed_read(i, BUILD_EMPTY);
+        TEST(!build_write(i, i & 1 ? &original : &b, NULL));
+    }
+    for (i = 1; i <= SLOT_COUNT; ++i) {
+        path[6] = (char)('0' + i);
+        verify(path, i & 1 ? maximum : minimum);
+        TEST(!remove(path));
+    }
+}
+
+/* Compare the actual tone and volume bytes sent to each simulated PSG
+   before and after saving. Start from cold chips for both runs. */
+typedef struct {
+    lt_chip chip;
+    unsigned count;
+    lt_u8 data[11];
+} Output;
+
+static void emit(void *ctx, lt_u8 byte)
+{
+    Output *out = (Output *)ctx;
+    TEST(out->count < sizeof(out->data));
+    out->data[out->count++] = byte;
+}
+
+static void replay(Motor *a, Motor *b)
+{
+    Output o[4];
+    int i, t, limited = 0;
+    for (i = 0; i < 4; ++i) {
+        lt_init(&o[i].chip,emit,&o[i]);
+        TEST(lt_claim(&o[i].chip,1,15));
+    }
+    for (t = 0; t < 320; ++t) {
+        int keys = t < 50 || t >= 285 ? 0 : GAS;
+        if (t == 255) keys |= SHIFT_UP;
+        if (t == 280) keys |= SHIFT_UP;
+        motor_step(a,keys);
+        motor_step(b,keys);
+        if (a->limiting) limited = 1;
+        TEST(a->rpm == b->rpm && a->boost == b->boost && a->hp == b->hp);
+        TEST(motor_pitch(a) == motor_pitch(b));
+        for (i = 0; i < 4; ++i) o[i].count = 0;
+        exhaust(&o[0].chip,a);
+        exhaust(&o[1].chip,b);
+        second_bank(&o[2].chip,a);
+        second_bank(&o[3].chip,b);
+        for (i = 0; i < 4; i += 2) {
+            TEST(o[i].count == o[i+1].count);
+            TEST(!memcmp(o[i].data,o[i+1].data,o[i].count));
+        }
+    }
+    TEST(limited);
+}
+
+static void factory(void)
+{
+    Build a, b;
+    int slot;
+    for (slot = 1; slot <= SLOT_COUNT; ++slot) {
+        factory_build(slot,&a);
+        motor_measure(&a.motor);
+        TEST(a.motor.peak_nm && a.motor.peak_hp);
+        TEST(!build_write(1,&a,NULL));
+        TEST(!build_read(1,&b));
+        TEST(!strcmp(a.name,b.name));
+        motor_measure(&b.motor);
+        TEST(a.motor.peak_nm == b.motor.peak_nm);
+        TEST(a.motor.peak_hp == b.motor.peak_hp);
+        replay(&a.motor,&b.motor);
+        TEST(!remove(ENG));
+    }
+}
+
+int main(void)
+{
+    TEST(!NEWDIR("SAVETEST"));
+    TEST(!chdir("SAVETEST"));
+    corrupt();
+    saves();
+    factory();
+    TEST(!chdir(".."));
+    TEST(!rmdir("SAVETEST"));
+    puts("Save slot tests passed.");
+    return 0;
+}

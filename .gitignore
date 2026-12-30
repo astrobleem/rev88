@@ -1,0 +1,7 @@
+/build/
+__pycache__/
+*.obj
+*.err
+REV88-?.ENG
+REV88-?.BAK
+REV88-?.TMP
