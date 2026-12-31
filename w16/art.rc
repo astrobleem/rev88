@@ -1,2 +1,3 @@
 1 RCDATA MOVEABLE DISCARDABLE "panel.bin"
 2 RCDATA MOVEABLE DISCARDABLE "wheel.bin"
+#include "stream.rc"

@@ -11,7 +11,7 @@ typedef const char *LPCSTR;
 #define RGB(r,g,b) ((r) | ((g)<<8) | ((unsigned long)(b)<<16))
 typedef unsigned short WORD;
 typedef unsigned long DWORD;
-typedef WORD HMODULE;
+typedef WORD HMODULE,HINSTANCE;
 typedef void (*FARPROC)(void);
 typedef void *HWND, *HDC, *HGLOBAL;
 typedef int HBRUSH;
@@ -22,8 +22,8 @@ typedef int HRSRC;
 #define MAKEINTRESOURCE(n) (n)
 #define RT_RCDATA 10
 #define UnlockResource(h) GlobalUnlock(h)
-HRSRC FindResource(void *module,int name,int type);
-HGLOBAL LoadResource(void *module,HRSRC id);
+HRSRC FindResource(HINSTANCE module,int name,int type);
+HGLOBAL LoadResource(HINSTANCE module,HRSRC id);
 DWORD GlobalSize(HGLOBAL h);
 void *LockResource(HGLOBAL h);
 void FreeResource(HGLOBAL h);

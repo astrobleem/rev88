@@ -35,8 +35,10 @@ static void camera_cache(int active)
        block before doing any garage I/O. A memory miss keeps the
        ordinary tagged tile path. */
     if (active) {
+#ifndef REV_ART_STREAM
         film=GlobalAlloc(GMEM_FIXED,80*88);
         if (film) image=GlobalLock(film);
+#endif
     } else if (film) {
         if (image) GlobalUnlock(film);
         GlobalFree(film);

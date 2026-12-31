@@ -96,9 +96,14 @@ static void metal(Byte __far *dst,const Byte __far *src,unsigned n,const Word *m
 /* Keep all sprite walks in the far data segment or locked Win16 bank. */
 static void tread(int frame)
 {
-    const Byte __far *p=tread_runs, __far *pixels=tread_frames;
+    const Byte __far *p=tread_runs, __far *pixels;
     unsigned n=sizeof(tread_runs);
-    pixels+=frame*tread_bytes;
+#ifdef REV_ART_STREAM
+    pixels=art_get(A_TREAD_FRAMES0+frame,tread_bytes);
+    if(!pixels)return;
+#else
+    pixels=tread_frames+frame*tread_bytes;
+#endif
     while (n) {
         int y=*p++, x=*p++, w=*p++;
         Word __far *dst=(Word __far *)(canvas(y)+4*x);
@@ -119,14 +124,22 @@ static void tread(int frame)
 #endif
         n-=3;
     }
+#ifdef REV_ART_STREAM
+    art_drop();
+#endif
     pipe_damage(TREAD_BOX);
 }
 
 static void hub(int frame)
 {
-    const Byte __far *p=rim_runs, __far *pixels=rim_frames;
+    const Byte __far *p=rim_runs, __far *pixels;
     unsigned n=sizeof(rim_runs);
-    pixels+=frame*rim_bytes;
+#ifdef REV_ART_STREAM
+    pixels=art_get(A_RIM_FRAMES0+frame,rim_bytes);
+    if(!pixels)return;
+#else
+    pixels=rim_frames+frame*rim_bytes;
+#endif
     while (n) {
         int y=*p++, x=*p++, w=*p++;
         Byte __far *dst=canvas(y)+2*x;
@@ -142,6 +155,9 @@ static void hub(int frame)
 #endif
         n-=3;
     }
+#ifdef REV_ART_STREAM
+    art_drop();
+#endif
     pipe_damage(RIM_BOX);
 }
 
@@ -155,7 +171,16 @@ static void jet_frame(int frame,int drop)
     /* The garage buffer has over 5 KiB free above the clean plate. */
     Byte *pixels=bench_store+STRIDE*(END-TOP);
 #endif
+#ifdef REV_ART_STREAM
+    {
+        const Byte __far *encoded=art_get(A_FLARE_FRAMES,N_FLARE_FRAMES);
+        if(!encoded)return;
+        pipe_expand(pixels,encoded+flare_offset[frame],flare_bytes);
+        art_drop();
+    }
+#else
     pipe_expand(pixels,flare_frames+flare_offset[frame],flare_bytes);
+#endif
     while (n) {
         int y=*p++, x=*p++, w=*p++;
         _fmemcpy(canvas(y+drop)+x,pixels,w);
@@ -406,6 +431,26 @@ static void restore(const Byte __far *r,int first,int lines)
 }
 #endif
 
+#ifdef REV_ART_STREAM
+static void unpack_asset(unsigned id,unsigned size,int first,int lines)
+{
+    const Byte __far *data=art_get(id,size);
+    if(data)pipe_unpack(data,first,lines);
+    art_drop();
+}
+static void restore_asset(unsigned id,unsigned size,int first,int lines)
+{
+    const Byte __far *data=art_get(id,size);
+    if(data)restore(data,first,lines);
+    art_drop();
+}
+#define UNPACK(name,UPPER,first,lines) unpack_asset(A_##UPPER,N_##UPPER,first,lines)
+#define RESTORE(name,UPPER,first,lines) restore_asset(A_##UPPER,N_##UPPER,first,lines)
+#else
+#define UNPACK(name,UPPER,first,lines) pipe_unpack(name,first,lines)
+#define RESTORE(name,UPPER,first,lines) restore(name,first,lines)
+#endif
+
 void pipe_render(const Motor *m,int fresh,Byte __far *pixels,const unsigned *rows)
 {
     static int tire,rim,jet,drum;
@@ -450,18 +495,18 @@ void pipe_render(const Motor *m,int fresh,Byte __far *pixels,const unsigned *row
 #endif
         cloudy=pose=0;
         pulse=-1;
-        pipe_unpack(pipe_top,0,TOP);
-        pipe_unpack(pipe_bottom,TOP,END-TOP);
-        pipe_unpack(pipe_bar,END,200-END);
-        if (dyno) pipe_unpack(roller_bed,136,46);
+        UNPACK(pipe_top,PIPE_TOP,0,TOP);
+        UNPACK(pipe_bottom,PIPE_BOTTOM,TOP,END-TOP);
+        UNPACK(pipe_bar,PIPE_BAR,END,200-END);
+        if (dyno) UNPACK(roller_bed,ROLLER_BED,136,46);
     }
     shift=pose!=next;
 #ifdef REV_W16
     /* W16 already has a RAM surface. Restore the lower band directly
        into it before the single GDI flush, saving another 17 KiB. */
     if (cloudy) {
-        restore(pipe_bottom,TOP,END-TOP);
-        if (pose) restore(pipe_top,0,TOP);
+        RESTORE(pipe_bottom,PIPE_BOTTOM,TOP,END-TOP);
+        if (pose) RESTORE(pipe_top,PIPE_TOP,0,TOP);
         if (!now) pipe_damage(0,TOP,320,END-TOP);
         pose=0;
         force=1;

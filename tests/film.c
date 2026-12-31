@@ -11,6 +11,17 @@
 #include "artsizes.h"
 static unsigned char bank[ART_SIZE];
 const unsigned char *art_data=bank;
+#ifdef REV_ART_STREAM
+static unsigned char scratch[6000];
+int art_failed;
+const unsigned char *art_get(unsigned id,unsigned size)
+{
+    char path[32];FILE *f;
+    assert(size<=sizeof(scratch));sprintf(path,"ART%u.BIN",id);f=fopen(path,"rb");
+    assert(f && fread(scratch,1,size,f)==size && fgetc(f)==EOF && !ferror(f) && !fclose(f));return scratch;
+}
+void art_drop(void){}
+#endif
 #endif
 #define BYTES 32768U
 #ifdef __WATCOMC__
@@ -131,7 +142,7 @@ int main(int argc,char **argv)
     Motor *m=&b.motor;
 #ifdef REV_ART_BANKS
     FILE *art=fopen("wheel.bin","rb");
-    assert(art && fread(bank,1,sizeof(bank),art)==sizeof(bank));
+    assert(art && fread(bank,1,ART_WHEEL_SIZE,art)==ART_WHEEL_SIZE);
     assert(fgetc(art)==EOF && !ferror(art) && !fclose(art));
 #endif
     frames=argc>1 && !strcmp(argv[1],"frames");

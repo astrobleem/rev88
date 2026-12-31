@@ -236,7 +236,12 @@ LONG FAR PASCAL __export WndProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
         paused=0;
         return 0;
     case WM_TIMER:
-        if (ready && !paused && !in_garage && !closing) advance();
+        if (ready && !paused && !in_garage && !closing) {
+            advance();
+#ifdef REV_ART_STREAM
+            if(pipe_view && art_failed && select_view(w,0)) { garage_notice("F7 ART UNAVAILABLE");notice=120;panel_draw(&live);window_flush(); }
+#endif
+        }
         return 0;
     case WM_CLOSE:
         if (in_garage) { closing=1; return 0; }
@@ -272,6 +277,7 @@ int PASCAL WinMain(HINSTANCE instance,HINSTANCE previous,LPSTR cmd,int show)
     wc.hbrBackground=GetStockObject(BLACK_BRUSH);
     wc.lpszClassName="REV88";
     if (!RegisterClass(&wc)) return 2;
+    art_bind((unsigned)instance);
     if (!art_select(0)) return 4;
     w=CreateWindow("REV88","REV/88",WS_POPUP,0,0,width,height,NULL,NULL,instance,NULL);
     if (!w) { art_close(); return 3; }

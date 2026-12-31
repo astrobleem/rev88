@@ -10,8 +10,10 @@ import struct
 
 PANEL = ("engine_panel", "instruments", "knob", "track", "points", "tips",
          "vehicle_panel", "clock_font", "gear_font", "rpm_font")
-WHEEL = ("roller_bed", "roller_ribs", "tread_runs", "tread_frames",
-         "rim_runs", "rim_frames")
+WHEEL = ("pipe_top", "pipe_bottom", "pipe_bar", "body_left", "body_right",
+         "mark_arc", "vapor_bg", "vapor_levels", "smoke_tiles", "smoke_movie",
+         "roller_bed", "roller_ribs", "tread_runs", "tread_frames",
+         "rim_runs", "rim_frames", "flare_runs", "flare_frames")
 ARRAY = re.compile(r"^static const unsigned char (?:(?:__far|FILM_BANK) )?"
                    r"(\w+)\[\] = \{\n([\d,\s]+)\};$", re.MULTILINE)
 
@@ -28,9 +30,27 @@ def pack(src, dest, name, names):
         tables[key] = bytes(int(v) for v in data.strip().rstrip(",").split(","))
         return ""
 
-    rest = ARRAY.sub(take, src.read_text("ascii"))
+    text = src.read_text("ascii")
+    # The two longer DOS-only animation sequences are not part of Win16.
+    text = re.sub(r"^#ifndef REV_W16\n.*?^#endif\n", "", text, flags=re.M | re.S)
+    rest = ARRAY.sub(take, text)
     if set(tables) != set(names):
         raise ValueError(f"Missing literal tables in {src}: {set(names) - tables.keys()}")
+    if name == "wheel":
+        assets=[]
+        for idx,key in enumerate(("pipe_top","pipe_bottom","pipe_bar","roller_bed","flare_frames"),3):
+            assets.append((idx,key,tables.pop(key)))
+        for key,base,count in (("tread_frames",20,661),("rim_frames",30,891)):
+            data=tables.pop(key); assert len(data)%count==0
+            n=len(data)//count
+            rest=rest.replace(f"#define {key.split('_')[0]}_count (sizeof({key})/{key.split('_')[0]}_bytes)",f"#define {key.split('_')[0]}_count {n}")
+            for i in range(n):assets.append((base+i,key+str(i),data[i*count:(i+1)*count]))
+        with dest.joinpath("stream.rc").open("w",encoding="ascii") as rc, dest.joinpath("streamids.h").open("w",encoding="ascii") as ids:
+            for i,k,data in assets:
+                filename=f"ART{i}.BIN";dest.joinpath(filename).write_bytes(data)
+                rc.write(f'{i} RCDATA MOVEABLE DISCARDABLE "{filename}"\n')
+                ids.write(f'#define A_{k.upper()} {i}\n#define N_{k.upper()} {len(data)}U\n')
+        rest='#include "streamids.h"\n'+rest
     data = b"".join(tables.values())
     # Only the tach uses the reversible redline patches. Move the packed
     # little-endian records as well so the two resources fit the same hole.
@@ -67,14 +87,11 @@ def build(out):
     out.mkdir(parents=True, exist_ok=True)
     panel = pack(Path("build/dash.h"), out, "panel", PANEL)
     wheel = pack(Path("pipeart.h"), out, "wheel", WHEEL)
-    # Avoid fragmenting conventional memory when W16 loads its native
-    # file bank just after the panel. Either art bank must fit in the
-    # exact space freed by its predecessor.
+    # Do not pad the bench bank to the much larger wheel-only bank.
+    # Store each exact size; reserve only the active view's art.
     size = max(panel, wheel)
-    for name in ("panel.bin", "wheel.bin"):
-        path = out / name
-        path.write_bytes(path.read_bytes().ljust(size, b"\0"))
-    out.joinpath("artsizes.h").write_text(f"#define ART_SIZE {size}U\n", "ascii")
+    out.joinpath("artsizes.h").write_text(
+        f"#define ART_SIZE {size}U\n#define ART_BENCH_SIZE {panel}U\n#define ART_WHEEL_SIZE {wheel}U\n", "ascii")
     print(f"Win16 art resources: bench {panel}, wheel {wheel} bytes")
 
 

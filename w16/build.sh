@@ -14,7 +14,7 @@ for f in w16/window w16/art w16/display w16/storage w16/audio w16/frame timbre s
     builds factory garage tandy pipe libtandy/src/lt_gfx
 do
     obj=${f##*/}.obj
-    wcc -bt=windows -0 -ms -zW -s -os -zq -wx -we -dREV_W16 -dREV_ART_BANKS \
+    wcc -bt=windows -0 -ms -zW -s -os -zq -wx -we -dREV_W16 -dREV_ART_BANKS -dREV_ART_STREAM \
         -i=../.. -i=.. -i=. -i=../../libtandy/include -fo="$obj" "../../$f.c"
     objs="$objs file $obj"
 done

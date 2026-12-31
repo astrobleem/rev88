@@ -17,7 +17,7 @@ cc "$@" -Itests/winmock -Ibuild/w16 tests/w16art.c w16/art.c -o build/w16art
 for layout in normal banked
 do
     defs=
-    if [ "$layout" = banked ]; then defs=-DREV_ART_BANKS; fi
+    if [ "$layout" = banked ]; then defs="-DREV_ART_BANKS -DREV_ART_STREAM"; fi
     cc "$@" -Ibuild/w16 -DREV_W16 $defs tests/film.c pipe.c motor.c track.c factory.c dyno.c -o build/w16film
     (cd build/w16 && ../w16film sample && mv PIPE.RAW "$layout.raw")
 done

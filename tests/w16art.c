@@ -5,9 +5,12 @@
 #include "../w16/art.h"
 #include "artsizes.h"
 #include "panel.h"
+#include "streamids.h"
 
 static unsigned char data[ART_SIZE];
-static int loaded,locked,requests,failure,reject;
+static unsigned char stream[6000];
+static int loaded,locked,requests,failure,reject,stream_loaded,stream_locked;
+static unsigned stream_size;
 enum { MISSING=1, NO_SPACE, SHORT_READ, NO_LOCK };
 
 static int fail(int step,int resource)
@@ -15,55 +18,64 @@ static int fail(int step,int resource)
     return step==failure && (!reject || reject==resource);
 }
 
-HRSRC FindResource(void *module,int name,int type)
+HRSRC FindResource(HINSTANCE module,int name,int type)
 {
-    assert(!module && !loaded && !locked && !art_data);
-    assert(type==RT_RCDATA && (name==1 || name==2));
+    assert(module==0x1234 && type==RT_RCDATA);
+    if(name<=2)assert(!loaded && !locked && !art_data && !stream_loaded);
+    else assert(loaded==2 && locked && art_data && !stream_loaded);
     ++requests;
     return fail(MISSING,name) ? 0 : name;
 }
-
-HGLOBAL LoadResource(void *module,HRSRC id)
+HGLOBAL LoadResource(HINSTANCE module,HRSRC id)
 {
-    FILE *fp;
-    assert(!module && !loaded && !locked && (id==1 || id==2));
-    if (fail(NO_SPACE,id)) return NULL;
+    FILE *fp;unsigned size;char path[32];
+    assert(module==0x1234);
+    if(fail(NO_SPACE,id))return NULL;
+    if(id>2){
+        assert(loaded==2 && locked && !stream_loaded && !stream_locked);
+        sprintf(path,"ART%d.BIN",id);fp=fopen(path,"rb");assert(fp);
+        stream_size=(unsigned)fread(stream,1,sizeof(stream),fp);
+        assert(fgetc(fp)==EOF && !ferror(fp) && !fclose(fp));
+        stream_loaded=id;return stream;
+    }
+    assert(!loaded && !locked && (id==1 || id==2));
+    size=id==1?ART_BENCH_SIZE:ART_WHEEL_SIZE;
     fp=fopen(id==1 ? "panel.bin" : "wheel.bin","rb");
-    assert(fp && fread(data,1,sizeof(data),fp)==sizeof(data));
+    assert(fp && fread(data,1,size,fp)==size);
     assert(fgetc(fp)==EOF && !ferror(fp) && !fclose(fp));
     loaded=id;
     return data;
 }
-
 DWORD GlobalSize(HGLOBAL h)
 {
-    assert(loaded && h==data && !locked);
-    return fail(SHORT_READ,loaded) ? ART_SIZE-1 : ART_SIZE;
+    if(h==stream){assert(stream_loaded && stream_locked);return stream_size-(fail(SHORT_READ,stream_loaded)?1:0);}
+    assert(loaded && h==data && locked);
+    return (loaded==1 ? ART_BENCH_SIZE : ART_WHEEL_SIZE) - (fail(SHORT_READ,loaded) ? 1 : 0);
 }
-
 void *LockResource(HGLOBAL h)
 {
+    if(h==stream){assert(stream_loaded&&!stream_locked);if(fail(NO_LOCK,stream_loaded))return NULL;stream_locked=1;return stream;}
     assert(h==data && loaded && !locked);
     if (fail(NO_LOCK,loaded)) return NULL;
     locked=1;
     return data;
 }
-
 void GlobalUnlock(HGLOBAL h)
 {
+    if(h==stream){assert(stream_loaded&&stream_locked);stream_locked=0;return;}
     assert(h==data && locked);
     locked=0;
 }
-
 void FreeResource(HGLOBAL h)
 {
+    if(h==stream){assert(stream_loaded&&!stream_locked);stream_loaded=0;return;}
     assert(h==data && loaded && !locked);
     loaded=0;
 }
-
 int main(void)
 {
     unsigned i;
+    art_bind(0x1234);
     for (failure=MISSING;failure<=NO_LOCK;failure++) {
         assert(!art_select(0) && !art_data && !loaded);
     }
@@ -83,6 +95,16 @@ int main(void)
     }
     failure=0;
     assert(art_select(1));
+    assert(art_get(A_PIPE_TOP,N_PIPE_TOP)==stream && stream_locked && loaded==2);
+    assert(art_get(A_TREAD_FRAMES0,N_TREAD_FRAMES0)==stream && stream_locked);
+    art_drop();assert(!stream_loaded && !stream_locked && loaded==2);
+    reject=A_PIPE_TOP;
+    for(failure=MISSING;failure<=NO_LOCK;failure++){
+        assert(!art_get(A_PIPE_TOP,N_PIPE_TOP)&&art_failed&&!stream_loaded&&!stream_locked&&loaded==2);
+    }
+    failure=0;reject=0;
+    assert(art_get(A_PIPE_TOP,N_PIPE_TOP)==stream);
+    art_drop();
     failure=NO_SPACE;
     reject=1;
     assert(!art_select(0) && art_data && loaded==2 && locked);
