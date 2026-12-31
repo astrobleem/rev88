@@ -6,10 +6,13 @@ Nano-X server, copy `revw16.exe` to a writable directory and run
 `w16 revw16.exe` from there. W16 owns the display mode. See
 [PLAY.TXT](PLAY.TXT) for the keys, save slots and a first run.
 
-**The public W16 v0.1.3 release is silent.** Expect `NO AUDIO` unless the
-[optional W16SFX broker branch](https://github.com/astrobleem/elks-w16/tree/rev88-26k-sfx)
-and its native helper are available. No W16 source
-changes are needed for the bench, timing, tuning or garage.
+**PC speaker sound works automatically with the sound-enabled W16 runtime**
+on an ELKS kernel providing the bounded `KIOCSNDSEQ` sequencer. No helper,
+extra environment setting, or different launch command is required.
+Older unmodified W16 v0.1.3 is silent; the game remains usable without
+audio. See [PLAY.TXT](PLAY.TXT) for the matching drop-in runtime archive.
+The [optional earlier W16SFX broker branch](https://github.com/astrobleem/elks-w16/tree/rev88-26k-sfx)
+and its native helper remain the advanced PSG/FM/26K route.
 
 ## Optional full-detail display
 
@@ -236,22 +239,26 @@ These checks cannot qualify a Tandy BIOS or its video RAM reservation.
 Follow [W16 display and memory](https://github.com/astrobleem/elks-w16#display-and-memory)
 before starting the onboard Tandy server.
 
-## Experimental W16SFX adapter
+## W16SFX audio adapter
 
-The interface follows Wonderland's PINBALL.C, SFXWIRE.H, SFXPLAY.H and
+The helper-free PC speaker endpoint in the updated W16 runtime uses the
+existing kernel sequencer with short bounded events. The application
+tries a temporarily unavailable installed route at most three additional
+times automatically; a missing module/export is not polled. O retries
+manually. The older advanced-chip adapter follows Wonderland's PINBALL.C, SFXWIRE.H, SFXPLAY.H and
 SFXALT.H. The initial host patch was used as a protocol reference only.
-Neither it nor a native helper is part of this distribution. The optional
-W16 branch above includes the typed broker and helper source. In real mode,
+The optional advanced W16 branch above includes the typed broker and helper
+source; only these advanced routes require the separately guarded worker. In real mode,
 install the matching helper at `/lib/w16/w16snd` and set `W16_SFX=tandy`,
 `adlib`, `speaker` or `26k` for the appropriate idle device. On PC-98 use
 the branch’s matched PC-98 Nano-X server and `W16_SFX=26k`. See its
-build guide for the compact boot profile. No audio is bundled with REV/88.
+build guide for the compact boot profile. No separate audio file is required: the game synthesizes engine sound in real time.
 
 * [audio.c](audio.c) resolves `Acquire`, `Frame` and `Release` by name on
   an existing W16SFX module. No static SOUND or W16SFX import is required.
   If any export is missing, the route is busy or a write fails, the bench
   keeps running silently. O retries an absent connection. A failed write
-  ends the lease without a retry loop.
+  ends the lease; the bounded retry policy above can recover a temporary failure.
 * [frame.c](frame.c) has no Windows calls. The Tandy route reads the
   libtandy register shadow. The PC speaker uses a single exhaust voice
   and borrows brief slices for whine. The two FM routes have their own

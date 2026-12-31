@@ -28,7 +28,8 @@ Return to your writable game directory and run
 The preview detects the adapter. On a supported Tandy make sure
 the 32 KiB video reservation is in place before starting Nano-X.
 Read /lib/w16p4/readme.txt for memory and hardware requirements.
-Both stock W16 and the graphics preview run silently.
+The older unmodified W16P4 preview runs silently. Use the
+sound-enabled ordinary W16 runtime for PC speaker audio.
 
 FIRST PULL
 ----------
@@ -50,8 +51,9 @@ tap 1 until DYNO appears. Press T, F7 and hold W. The tire
 spins on rollers and the exhaust still works. Press F7 to
 return, then 2 on CAR to restore road weight.
 
-Stock W16 runs silently. NO AUDIO is expected on v0.1.3.
-The optional development sound broker is described below.
+The sound-enabled W16 runtime provides PC speaker audio
+automatically on ELKS kernels with the bounded sequencer.
+Older unmodified W16 v0.1.3 remains silent. See SOUND below.
 
 KEYS
 ----
@@ -75,7 +77,7 @@ Z / X      Shorten / lengthen the hard limiter cut
 B          Toggle exhaust pops
 C / R      Change base engine / reset to its defaults
 M          Mute or unmute
-O          Retry a missing W16SFX connection
+O          Retry sound manually if automatic attempts expired
 F2 / F3    Save / load your builds
 F4         Pick one of eight factory engines
 Esc        Back out of the garage or exit the bench
@@ -144,13 +146,34 @@ W16P4 keeps all 320x182 camera pixels. Smoke and large
 movements take longer to paint than an idle puff. The main
 controls and instruments keep their full detail on both.
 
-Audio is experimental and needs a compatible W16SFX build
-of W16 plus its native helper. Choose the device in the host.
-The guest accepts Tandy PSG, AdLib, PC speaker or PC98 26K.
-Select W16_SFX=26k on real-mode PC-98 with the matching
-optional W16 sound broker and PC-98 Nano-X server. It has no
-direct hardware fallback. The published W16 runtime alone
-does not provide this interface. Start with the volume low.
+PC SPEAKER SOUND (NO HELPER)
+With the sound-enabled W16 runtime update, run the ordinary
+w16 revw16.exe command. No extra audio setup, environment
+variable or separate native sound helper is needed for the
+PC speaker. The kernel must have the bounded KIOCSNDSEQ
+sequencer; unsupported or busy devices fall back to silence.
+The game automatically retries a few times if a compatible
+sound route is temporarily unavailable. O retries manually.
+
+The release offers a drop-in runtime archive for existing
+matching W16 installations. Close all W16/Nano-X programs,
+copy the matching archive onto your ELKS filesystem and,
+as root, extract from / using the real case-sensitive path.
+
+    cd /
+    tar xf /path/W16LEAN.TAR
+
+Lean is recommended for memory-constrained machines. Use
+W16FULL.TAR if you have the Full profile, or W16SMAL.TAR
+for the Small profile. These replace only /lib/w16/w16.
+Return to your writable game directory and run as usual.
+The existing matching Nano-X server and launcher stay in
+place. Start with the speaker volume low.
+
+Advanced Tandy PSG, AdLib and PC-98 26K remain available
+through the previously optional W16SFX development host and
+its native helper. They are not needed for PC speaker sound.
+For 26K use the matching PC-98 Nano-X server and idle hardware.
 
 On PC-98 26K the three FM voices carry the exhaust bank,
 its harmonics and the compressor. The SSG adds starter
