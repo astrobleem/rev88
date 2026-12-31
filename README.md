@@ -12,7 +12,13 @@ that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
   <sub>One pull, two views. Tandy 1000 mode 9 in DOSBox, 320 × 200 in 16 colors, displayed at 4:3.</sub>
 </p>
 
-## Play the build in the trailer
+## Download and play
+
+[**REV/88 v1.0 release**](https://github.com/astrobleem/rev88/releases/tag/v1.0) · [**DOS ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-DOS.zip) · [**ELKS/W16 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-ELKS.zip)
+
+Ready-to-run binaries: no compiler needed. The release also includes [360K DOS](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-DOS-360K.img) and [720K ELKS](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-ELKS-720K.img) data disk images.
+
+## Trailer build source
 
 [**Download game source for the trailer build (ZIP)**](https://github.com/astrobleem/rev88/archive/60cfb82ea0e0bed35da3c34e9b21a2eef8213d58.zip)
 · [DOS build instructions](https://github.com/astrobleem/rev88/blob/60cfb82ea0e0bed35da3c34e9b21a2eef8213d58/README.md#build-from-source)
@@ -77,8 +83,7 @@ gears and measure how quickly your build reaches 60 mph.
 
 ## Quick start
 
-Build the four DOS executables using the [instructions below](#build-from-source).
-Keep them together in the same writable DOS directory and run
+Download the [DOS ZIP](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-DOS.zip) and extract all four executables into the same writable DOS directory. Developers can instead use the [source build instructions below](#build-from-source). Run
 
 ```dos
 REV88
@@ -117,8 +122,7 @@ For a portable reference, see the [DOS quick start](README.TXT).
 
 ## ELKS with W16
 
-Build the graphical Win16 edition with `sh w16/build.sh` using Open Watcom v2.
-Copy `build/w16/REVW16.EXE` to a writable ELKS directory as `revw16.exe`.
+Download the [ELKS/W16 ZIP](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-ELKS.zip) and extract `REVW16.EXE` to a writable ELKS directory as `revw16.exe`. Developers can instead build with `sh w16/build.sh` using Open Watcom v2.
 With [W16](https://github.com/astrobleem/elks-w16) installed, run
 `w16 revw16.exe` from that directory.
 
