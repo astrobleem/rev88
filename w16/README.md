@@ -10,13 +10,14 @@ Nano-X server, copy `revw16.exe` to a writable directory and run
 on an ELKS kernel providing the bounded `KIOCSNDSEQ` sequencer. No helper,
 extra environment setting, or different launch command is required.
 Older unmodified W16 v0.1.3 is silent; the game remains usable without
-audio. See [PLAY.TXT](PLAY.TXT) for the matching drop-in runtime archive.
+audio. Lean is the only runtime distributed with REV/88. See
+[PLAY.TXT](PLAY.TXT) for the W16LEAN.TAR drop-in update.
 The [optional earlier W16SFX broker branch](https://github.com/astrobleem/elks-w16/tree/rev88-26k-sfx)
 and its native helper remain the advanced PSG/FM/26K route.
 
-## Optional full-detail display
+## Developer-only full-detail display experiment
 
-The separate **W16P4** real-mode graphics preview gives F7 the same
+The separate, non-distributed **W16P4** real-mode graphics experiment gives F7 the same
 320×182 source resolution as DOS graphics. One EXE works on both hosts.
 The graphics preview is silent. It leaves stock W16 installed.
 

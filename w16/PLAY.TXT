@@ -10,26 +10,13 @@ the runtime. Use the standard W16 package and its matching
 Nano-X server. No Windows installation or DOS launcher is needed.
 The EXE is a Win16 program. Keep your DOS EXEs if you use DOS.
 
-OPTIONAL FULL-DETAIL DISPLAY
-----------------------------
-The same EXE can use the separate W16P4 graphics preview for
-VGA, EGA or onboard Tandy graphics. The ordinary w16 installation
-can stay in place. Use stock w16 for CGA. Close other Nano-X
-sessions. To install the optional W16P4.TAR as root, change to
-/ and extract the archive using its actual path.
-
-    cd /
-    tar xf /path/W16P4.TAR
-
-Return to your writable game directory and run
-
-    w16p4 revw16.exe
-
-The preview detects the adapter. On a supported Tandy make sure
-the 32 KiB video reservation is in place before starting Nano-X.
-Read /lib/w16p4/readme.txt for memory and hardware requirements.
-The older unmodified W16P4 preview runs silently. Use the
-sound-enabled ordinary W16 runtime for PC speaker audio.
+DISPLAY AND MEMORY
+------------------
+The release distributes a single W16 runtime: Lean. Use it with
+its matching Nano-X server. On a supported Tandy, make sure the
+32 KiB video reservation is in place before starting Nano-X.
+The F7 wheel display uses reduced-detail blocks on ordinary W16
+while the dashboard instruments retain their full detail.
 
 FIRST PULL
 ----------
@@ -138,13 +125,12 @@ directory and try this from the shell to free the shell's RAM
 This replaces the shell. Expect to log in again after exit.
 Keep REVW16.EXE accessible. F7 swaps the two art banks on
 disk when you change views. On low-memory machines give
-repaints extra time. The same exec trick works with w16p4.
+repaints extra time.
 A full disk, a read-only directory or too little RAM for
 W16's file routines can cause a DISK ERROR in the garage.
-Stock W16 groups 2x2 camera pixels to reduce drawing work.
-W16P4 keeps all 320x182 camera pixels. Smoke and large
-movements take longer to paint than an idle puff. The main
-controls and instruments keep their full detail on both.
+Lean W16 groups 2x2 camera pixels to reduce drawing work.
+Smoke and large movements take longer to paint than an idle
+puff. The main controls and instruments retain full detail.
 
 PC SPEAKER SOUND (NO HELPER)
 With the sound-enabled W16 runtime update, run the ordinary
@@ -155,17 +141,16 @@ sequencer; unsupported or busy devices fall back to silence.
 The game automatically retries a few times if a compatible
 sound route is temporarily unavailable. O retries manually.
 
-The release offers a drop-in runtime archive for existing
-matching W16 installations. Close all W16/Nano-X programs,
-copy the matching archive onto your ELKS filesystem and,
+The release offers one W16 runtime: Lean, for matching
+W16 installations. Close all W16/Nano-X programs,
+copy W16LEAN.TAR onto your ELKS filesystem and,
 as root, extract from / using the real case-sensitive path.
 
     cd /
     tar xf /path/W16LEAN.TAR
 
-Lean is recommended for memory-constrained machines. Use
-W16FULL.TAR if you have the Full profile, or W16SMAL.TAR
-for the Small profile. These replace only /lib/w16/w16.
+This archive replaces only /lib/w16/w16. Lean is the sole
+distributed runtime, retaining the implemented W16 API set.
 Return to your writable game directory and run as usual.
 The existing matching Nano-X server and launcher stay in
 place. Start with the speaker volume low.

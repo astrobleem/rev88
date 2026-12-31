@@ -127,15 +127,13 @@ With [W16](https://github.com/astrobleem/elks-w16) installed, run
 `w16 revw16.exe` from that directory.
 
 The bench shares the DOS engine model, tuning controls, 0–60 timer,
-F7 camera and garage format. The same EXE runs on ordinary W16 or on
-the optional **W16P4** graphics build. With the latter installed, type
-`w16p4 revw16.exe` for full 320×182 F7 detail on 16-color displays.
-The [W16 setup guide](w16/README.md#optional-full-detail-display)
-covers installation, fallback and memory. With the v1.0.1
-[sound-enabled W16 update](https://github.com/astrobleem/rev88/releases/download/v1.0.1/W16LEAN.TAR),
+F7 camera and garage format. **Lean is the only W16 runtime distributed
+with REV/88.** Use the matching Nano-X server, then follow the
+[W16 key and setup guide](w16/PLAY.TXT). With the v1.0.1
+[sound-enabled Lean W16 update](https://github.com/astrobleem/rev88/releases/download/v1.0.1/W16LEAN.TAR),
 PC speaker audio starts automatically on ELKS kernels supporting the
 bounded sound sequencer. No separate audio helper is needed for PC speaker.
-Older W16 and W16P4 builds remain silent unless configured for audio.
+Older W16 builds may remain silent unless configured for audio.
 Advanced Tandy PSG, AdLib FM and PC-98 26/K FM still use the optional
 [W16SFX development branch](https://github.com/astrobleem/elks-w16/tree/rev88-26k-sfx)
 and its native helper. The PC-98 dashboard was verified with the 640×400 Nano-X
