@@ -16,6 +16,8 @@ that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
 
 [**Play REV/88 in your browser**](https://astrobleem.github.io/rev88/) - real IBM XT 4.77 MHz emulation with CGA graphics and PC speaker sound, no download required.
 
+[**Bootable FreeDOS floppy images for Gotek / real PCs**](https://astrobleem.github.io/rev88/#floppy) - current DOS preview, 360K raw images; starts REV/88 on boot.
+
 [**REV/88 v1.0.1 release**](https://github.com/astrobleem/rev88/releases/tag/v1.0.1) · [**DOS ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-DOS.zip) · [**ELKS/W16 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-ELKS.zip)
 
 Ready-to-run binaries: no compiler needed. The release also includes [360K DOS](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-DOS-360K.img) and [720K ELKS](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-ELKS-720K.img) data disk images.
