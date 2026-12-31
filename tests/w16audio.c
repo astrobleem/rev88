@@ -13,7 +13,7 @@ typedef struct W16SoundFrame {
     WORD reg[8];
 } Packet;
 
-static int present, omit, fail, owns, releases, frames;
+static int present, omit, fail, owns, releases, frames, attempts;
 static unsigned long now;
 static WORD route;
 static Packet last;
@@ -54,6 +54,7 @@ static int opn_write(unsigned char reg,unsigned char data)
 static WORD acquire(void)
 {
     assert(!owns);
+    attempts++;
 #ifdef OPN_TEST
     if (route==4) {
         opn_mixer=0xda;
@@ -173,7 +174,7 @@ static void run(int slot)
 
 /* Three simulated minutes per route across the millisecond wrap. Run
    the engine at 60 Hz, calling the adapter much faster to stress pacing.
-   The silent route after a dropped writer must stay silent until reopened. */
+   The bounded retry loop must never burst or change healthy pacing. */
 static void continuous(void)
 {
     Build b;
@@ -300,6 +301,40 @@ int main(void)
     assert(!owns && !strcmp(audio_name(),"NO AUDIO"));
     audio_close();
     assert(releases==6);
+    fail=0;
+    /* Busy installed broker recovers automatically after one interval. */
+    {
+        Motor m;int n;
+        motor_init(&m);motor_stage(&m);m.throttle=8;route=0;
+        audio_open();n=attempts;assert(!owns);
+        now=ULONG_MAX-500UL;
+        audio_update(&m,now);audio_update(&m,now+=900);
+        assert(attempts==n&&!owns);
+        route=3;
+        audio_update(&m,now+=100);assert(attempts==n+1&&owns&&last.cue);
+        audio_close();assert(!owns&&!last.cue);
+        /* A missing module or missing export is never retried in the background. */
+        present=0;audio_open();n=attempts;audio_update(&m,now+=20000);assert(attempts==n);
+        audio_close();present=1;
+        /* A persistently failing installed route gets exactly 3 retries. */
+        route=0;audio_open();n=attempts;
+        audio_update(&m,now+=10);
+        for(slot=0;slot<3;slot++){audio_update(&m,now+=1000);audio_update(&m,++now);}
+        assert(attempts==n+3&&!owns);
+        audio_update(&m,now+=10000);assert(attempts==n+3);
+        /* Closing cancels pending work. Manual O-style reopen is allowed. */
+        audio_close();route=3;audio_update(&m,now+=10000);assert(!owns);
+        audio_open();assert(owns);audio_close();
+        /* A failed write never consumes more than the same session budget. */
+        route=3;audio_open();audio_update(&m,now+=35);fail=1;
+        audio_update(&m,now+=35);assert(!owns);n=attempts;
+        audio_update(&m,++now);
+        for(slot=0;slot<3;slot++){audio_update(&m,now+=1000);audio_update(&m,++now);}
+        assert(attempts==n+3&&!owns);
+        fail=0;audio_update(&m,now+=10000);assert(!owns&&attempts==n+3);
+        audio_close();
+    }
+    puts("Bounded automatic audio retries: busy recovery, wrap, absent module, persistent failure and close passed.");
 #ifdef WONDERLAND_TEST
     assert(fm_writes && speaker_tones);
     puts("Wonderland frame validator, AdLib renderer and speaker mapping passed.");

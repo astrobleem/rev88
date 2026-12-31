@@ -12,6 +12,12 @@ static WORD backend;
 static FrameProc send_frame;
 static ReleaseProc release;
 static SoundFrame frame;
+#define RETRY_MS 1000UL
+#define RETRY_COUNT 3
+static unsigned long retry_at;
+static unsigned retry_left;
+static int retry_started;
+static void try_open(void);
 
 const char *audio_name(void)
 {
@@ -30,6 +36,7 @@ static void unbind(void)
     backend=NONE;
     send_frame=0;
     release=0;
+    retry_started=0;
 }
 
 static void submit(void)
@@ -39,6 +46,16 @@ static void submit(void)
 
 void audio_update(const Motor *m,unsigned long now)
 {
+    /* An installed broker may be briefly busy at startup or lose its
+       stream. Retry only a few times, never spin or probe an absent
+       module forever. Missed timer callbacks cannot accumulate attempts. */
+    if(!backend && retry_left) {
+        if(!retry_started) { retry_at=now;retry_started=1; }
+        else if(now-retry_at>=RETRY_MS) {
+            --retry_left;retry_at=now;
+            try_open();
+        }
+    }
     if (backend && stream_sample(&frame,backend,m,now)) submit();
 }
 
@@ -53,23 +70,31 @@ void audio_close(void)
 {
     audio_silence();
     unbind();
+    retry_left=0;
 }
 
-void audio_open(void)
+static void try_open(void)
 {
     HMODULE module;
     AcquireProc acquire;
-    if (backend) return;  /* O retries a missing route, never steals a lease. */
     module=GetModuleHandle("W16SFX");
-    if (!module) return;
+    if (!module) {retry_left=0;return;}
     acquire=(AcquireProc)GetProcAddress(module,"Acquire");
     send_frame=(FrameProc)GetProcAddress(module,"Frame");
     release=(ReleaseProc)GetProcAddress(module,"Release");
-    if (acquire && send_frame && release) backend=acquire();
+    if (!acquire || !send_frame || !release) {retry_left=0;return;}
+    backend=acquire();
     if (!backend || backend>PC98_26K) {
         unbind();
         return;
     }
     stream_start();
     audio_silence();
+}
+
+void audio_open(void)
+{
+    if(backend)return; /* O allows another bounded attempt window. */
+    retry_left=RETRY_COUNT;retry_started=0;
+    try_open();
 }
