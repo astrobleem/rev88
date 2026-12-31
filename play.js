@@ -1,5 +1,5 @@
 import init,{run} from './marty_pixels_wasm32_player.js';
-window.sharedState={browserFocus:true,cfg:'rev88.toml'};
+window.sharedState={browserFocus:true,cfg:'preview.toml'};
 let started=false, mode=null, tandy=null, audio=null;
 const start=document.querySelector('#start'), status=document.querySelector('#status'), button=document.querySelector('#run-button'), tb=document.querySelector('#tandy-button'), container=document.querySelector('#marty-canvas-container');
 function enableButtons(on){button.disabled=!on;tb.disabled=!on;}
@@ -15,7 +15,7 @@ tb.addEventListener('click',async()=>{
   if(AC){audio=new AC({latencyHint:'interactive'});await audio.resume();}
   await script('./dosbox/emulators.js');
   window.emulators.pathPrefix=new URL('./dosbox/',location.href).href;
-  const input=await fetch('./bin/REV-TANDY.jsdos');if(!input.ok)throw new Error('Game bundle unavailable');
+  const input=await fetch('./bin/REV-TANDY-PREVIEW.jsdos');if(!input.ok)throw new Error('Game bundle unavailable');
   tandy=await window.emulators.dosboxWorker(new Uint8Array(await input.arrayBuffer()));
   const frame=document.createElement('canvas');frame.id='tandy-screen';frame.className='tandy-screen';frame.tabIndex=0;frame.setAttribute('aria-label','Tandy 1000 display');container.append(frame);
   let ctx=frame.getContext('2d',{alpha:false}), img=null;
@@ -51,5 +51,5 @@ function releaseKeys(){if(tandy){for(const code of held)tandy.sendKeyEvent(code,
 function sendTandy(k,down){if(!tandy)return;const code=tandyCode(k);if(!code)return;if(down){if(held.has(code))return;held.add(code);}else held.delete(code);tandy.sendKeyEvent(code,down);}
 window.addEventListener('keydown',e=>{if(mode==='tandy'&&tandy&&tandyCode(e.key)&&!e.metaKey){e.preventDefault();sendTandy(e.key,true);}},true);
 window.addEventListener('keyup',e=>{if(mode==='tandy'&&tandy&&tandyCode(e.key)&&!e.metaKey){e.preventDefault();sendTandy(e.key,false);}},true);
-function send(k,type){if(mode==='tandy'){document.querySelector('#tandy-screen')?.focus();sendTandy(k,type==='keydown');return;}const code=codes[k]||'Key'+k.toUpperCase();let number=k===' '?32:k==='Enter'?13:k==='F7'?118:k.toUpperCase().charCodeAt(0);document.querySelector('canvas')?.focus();let event=new KeyboardEvent(type,{key:k,code,keyCode:number,which:number,bubbles:true,cancelable:true});(document.querySelector('canvas')||window).dispatchEvent(event);}
+function send(k,type){if(mode==='tandy'){document.querySelector('#tandy-screen')?.focus();sendTandy(k,type==='keydown');return;}const code=codes[k]||(/^\d$/.test(k)?'Digit'+k:'Key'+k.toUpperCase());let number=k===' '?32:k==='Enter'?13:k==='F7'?118:k.toUpperCase().charCodeAt(0);document.querySelector('canvas')?.focus();let event=new KeyboardEvent(type,{key:k,code,keyCode:number,which:number,bubbles:true,cancelable:true});(document.querySelector('canvas')||window).dispatchEvent(event);}
 for(const b of document.querySelectorAll('[data-key]')){let pressed=false;function release(){if(!pressed)return;pressed=false;send(b.dataset.key,'keyup');}b.addEventListener('pointerdown',e=>{if(!started)return;e.preventDefault();b.setPointerCapture(e.pointerId);if(!pressed){pressed=true;send(b.dataset.key,'keydown');}});b.addEventListener('pointerup',release);b.addEventListener('pointercancel',release);b.addEventListener('lostpointercapture',release);window.addEventListener('blur',release);}
