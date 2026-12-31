@@ -14,9 +14,9 @@ that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
 
 ## Download and play
 
-[**REV/88 v1.0 release**](https://github.com/astrobleem/rev88/releases/tag/v1.0) · [**DOS ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-DOS.zip) · [**ELKS/W16 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-ELKS.zip)
+[**REV/88 v1.0.1 release**](https://github.com/astrobleem/rev88/releases/tag/v1.0.1) · [**DOS ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-DOS.zip) · [**ELKS/W16 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-ELKS.zip)
 
-Ready-to-run binaries: no compiler needed. The release also includes [360K DOS](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-DOS-360K.img) and [720K ELKS](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-ELKS-720K.img) data disk images.
+Ready-to-run binaries: no compiler needed. The release also includes [360K DOS](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-DOS-360K.img) and [720K ELKS](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-ELKS-720K.img) data disk images.
 
 ## Trailer build source
 
@@ -83,7 +83,7 @@ gears and measure how quickly your build reaches 60 mph.
 
 ## Quick start
 
-Download the [DOS ZIP](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-DOS.zip) and extract all four executables into the same writable DOS directory. Developers can instead use the [source build instructions below](#build-from-source). Run
+Download the [DOS ZIP](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-DOS.zip) and extract all four executables into the same writable DOS directory. Developers can instead use the [source build instructions below](#build-from-source). Run
 
 ```dos
 REV88
@@ -122,7 +122,7 @@ For a portable reference, see the [DOS quick start](README.TXT).
 
 ## ELKS with W16
 
-Download the [ELKS/W16 ZIP](https://github.com/astrobleem/rev88/releases/download/v1.0/REV88-ELKS.zip) and extract `REVW16.EXE` to a writable ELKS directory as `revw16.exe`. Developers can instead build with `sh w16/build.sh` using Open Watcom v2.
+Download the [ELKS/W16 ZIP](https://github.com/astrobleem/rev88/releases/download/v1.0.1/REV88-ELKS.zip) and extract `REVW16.EXE` to a writable ELKS directory as `revw16.exe`. Developers can instead build with `sh w16/build.sh` using Open Watcom v2.
 With [W16](https://github.com/astrobleem/elks-w16) installed, run
 `w16 revw16.exe` from that directory.
 
@@ -131,11 +131,14 @@ F7 camera and garage format. The same EXE runs on ordinary W16 or on
 the optional **W16P4** graphics build. With the latter installed, type
 `w16p4 revw16.exe` for full 320×182 F7 detail on 16-color displays.
 The [W16 setup guide](w16/README.md#optional-full-detail-display)
-covers installation, fallback and memory. Both graphics runtimes run
-silently by default. Experimental audio
-requires the optional [W16SFX development branch](https://github.com/astrobleem/elks-w16/tree/rev88-26k-sfx)
-and its native helper. It supports Tandy PSG, AdLib FM, PC speaker and
-PC-98 26/K FM. The PC-98 dashboard was verified with the 640×400 Nano-X
+covers installation, fallback and memory. With the v1.0.1
+[sound-enabled W16 update](https://github.com/astrobleem/rev88/releases/download/v1.0.1/W16LEAN.TAR),
+PC speaker audio starts automatically on ELKS kernels supporting the
+bounded sound sequencer. No separate audio helper is needed for PC speaker.
+Older W16 and W16P4 builds remain silent unless configured for audio.
+Advanced Tandy PSG, AdLib FM and PC-98 26/K FM still use the optional
+[W16SFX development branch](https://github.com/astrobleem/elks-w16/tree/rev88-26k-sfx)
+and its native helper. The PC-98 dashboard was verified with the 640×400 Nano-X
 server in a real-mode ELKS emulator. Set `W16_SFX=26k` on PC-98.
 See the [ELKS build and testing guide](w16/README.md) and
 [W16 key reference](w16/PLAY.TXT).
@@ -176,7 +179,8 @@ for the starter, shift clunk, exhaust pops, hiss and flutter. Press **M** to
 mute. Use dedicated card resources. **Mindscape and CMS write directly to
 the selected ports.** Check the [hardware notes](#hardware-notes) first.
 Only choose Tandy or Twin PSG on compatible hardware. These ISA card
-options are for DOS. ELKS uses the separate W16SFX routes listed above.
+options are for DOS. ELKS provides direct PC speaker audio with the updated
+W16 runtime, and the optional advanced W16SFX routes listed above.
 
 ### Hear the engine change
 
