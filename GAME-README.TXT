@@ -215,9 +215,8 @@ the rear settles. Sustained wheelspin above about 8 MPH of
 slip makes smoke at the contact patch. It clears as you
 regain grip. Wheel animation slows for visibility at speed.
 Use the TIRES reading on CAR to measure it.
-The pavement in F7 moves with ROAD speed, not tire speed.
 LIFT warns of high-speed unloading; AIR means the car has
-lost road contact and the ground drops away. A light car
+lost road contact. A light car
 can lift sooner; a heavy car may stay planted. As speed
 falls, contact and grip return. This is a simple game model.
 
