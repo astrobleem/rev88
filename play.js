@@ -1,5 +1,5 @@
 import init,{run} from './marty_pixels_wasm32_player.js';
-window.sharedState={browserFocus:true,cfg:'preview.toml'};
+window.sharedState={browserFocus:true,cfg:'road-preview.toml'};
 let started=false, mode=null, tandy=null, audio=null;
 const start=document.querySelector('#start'), status=document.querySelector('#status'), button=document.querySelector('#run-button'), tb=document.querySelector('#tandy-button'), container=document.querySelector('#marty-canvas-container');
 function enableButtons(on){button.disabled=!on;tb.disabled=!on;}
@@ -15,7 +15,7 @@ tb.addEventListener('click',async()=>{
   if(AC){audio=new AC({latencyHint:'interactive'});await audio.resume();}
   await script('./dosbox/emulators.js');
   window.emulators.pathPrefix=new URL('./dosbox/',location.href).href;
-  const input=await fetch('./bin/REV-TANDY-PREVIEW.jsdos');if(!input.ok)throw new Error('Game bundle unavailable');
+  const input=await fetch('./bin/REV-TANDY-ROAD-PREVIEW.jsdos');if(!input.ok)throw new Error('Game bundle unavailable');
   tandy=await window.emulators.dosboxWorker(new Uint8Array(await input.arrayBuffer()));
   const frame=document.createElement('canvas');frame.id='tandy-screen';frame.className='tandy-screen';frame.tabIndex=0;frame.setAttribute('aria-label','Tandy 1000 display');container.append(frame);
   let ctx=frame.getContext('2d',{alpha:false}), img=null;
