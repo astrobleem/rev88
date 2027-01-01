@@ -10,8 +10,9 @@ Select only the actual port of an idle 26K board, with no sound TSR
 using it. Unknown/busy boards are left silent. No ELKS, Windows,
 external sound broker, mouse driver or setup commands are required.
 
-Options: /MUTE starts muted; /KMH starts in metric; /TEST shows the
-video for six seconds (any key exits); /DEMO runs an automatic pull. Use /PIPE to start in the wheel/exhaust view.
+Use /PIPE to start in the F7 wheel and exhaust view. Add /DEMO for an
+automatic pull. /MUTE starts muted, /KMH selects metric and /TEST shows
+the video mode for six seconds or until you press a key.
 Allow about 200 KiB free conventional DOS memory.
 Use normal 640x400 PC-9801 graphics, 16-color if installed. Earlier
 8-color machines have a reduced palette. A visible graphics program,
@@ -46,3 +47,12 @@ Controls:
   F4            factory builds   F7             wheel/exhaust view
   Space in factory list cycles the two banks of eight engines.
   Esc / STOP    quit
+
+26K playback check
+  Run REV98 /26K /PIPE /DEMO on an idle board at 188h. For an 088h
+  board, run REV98 /26K:88 /PIPE /DEMO. Try the same options with
+  REV98GR for a grittier engine. Engine effects such as exhaust
+  pops are part of the sound. Press B to toggle them during play.
+
+  Both programs passed recorded PCM checks in DOSBox-X at both
+  ports. See 26K.TXT in the F7 kit for the results and thresholds.

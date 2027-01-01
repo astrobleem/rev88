@@ -724,6 +724,10 @@ With DOSBox and Open Watcom configured, `sh tests/cga.sh` compares
 It also times three drawing workloads. See the
 [CGA measurements](tools/PIPE.md#cga-measurements).
 
+For native PC-98 DOS, see [26K capture and verification](pc98/PCM.md).
+Run `sh tests/pc98opn.sh` to test the YM2203 register writes and use
+`tests/pc98pcm.py` to measure the WAV files recorded from each F7 build.
+
 Run `python3 tests/effects.py` to check the five synthesized PCM clips,
 their attack and decay, the timing of the turbo flutter and the 7,200-byte
 bank size. See [W16 audio tests](w16/README.md#build-and-check) for the
