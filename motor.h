@@ -100,7 +100,7 @@ typedef struct {
     unsigned short ticks;
     int cycle;       /* four-stroke crank phase, 0..7199 tenths of a degree */
     int config;      /* explicit layout and firing geometry */
-    unsigned short road_phase; /* Forward-only camera texture, 1/128 px */
+    unsigned long road_phase; /* Road-only shaft sum, 1024 units per F7 pixel */
     unsigned oval_travel; /* road-only, 6-metre units */
     unsigned char oval_pos; /* 64 samples around the dashboard oval */
 } Motor;

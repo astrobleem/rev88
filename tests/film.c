@@ -322,6 +322,33 @@ int main(int argc,char **argv)
         assert(!diff(0,182,320,200));
         _fmemcpy(reference,screen,BYTES);
     }
+    /* One second at 30, half at 60, a quarter at 120. Require the
+       same two layers pixel for pixel even with only one repaint,
+       a fresh camera and an accumulator wrap. No extra sample shots. */
+    {
+        unsigned long base=0xffff8000UL;
+        int j, steps;
+        m->road_phase=base;
+        m->shaft=1642;
+        for (j=0;j<60;j++) {
+            track_step(m,m->shaft);
+            m->ticks++;
+            pipe_render(m,0,screen,rows);
+        }
+        _fmemcpy(reference,screen,BYTES);
+        for (steps=30;steps>=15;steps/=2) {
+            m->road_phase=base;
+            m->shaft=(int)(98520L/steps);
+            pipe_render(m,1,screen,rows);
+            assert(diff(0,169,320,182)>5);
+            for (j=0;j<steps;j++) track_step(m,m->shaft);
+            m->ticks+=steps;
+            pipe_render(m,0,screen,rows);
+            assert(!diff(0,166,320,182));
+            pipe_render(m,1,screen,rows);
+            assert(!diff(0,166,320,182));
+        }
+    }
     m->shaft=0;
     draw(m,0);
     _fmemcpy(reference,screen,BYTES);

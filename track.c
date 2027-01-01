@@ -68,10 +68,9 @@ void track_step(Motor *m, int before)
     /* 122.4 shaft units/m/s * 60 ticks/s * 6 m = 44064.
        At the 19000 shaft cap the unsigned sum fits in 16 bits. */
     if (m->mass && m->shaft) {
-        /* The visual shutter compresses high road speeds. Preserve
-           sub-pixel travel at a crawl. No throttle or wheel input. */
-        m->road_phase+=(unsigned)(m->shaft<256 ? (m->shaft+3)>>2 :
-                                  64+((m->shaft-256)>>6));
+        /* Keep the full distance even while F7 is hidden. All three
+           pavement periods divide 2^32, so wrap needs no special case. */
+        m->road_phase+=(unsigned)m->shaft;
         m->oval_travel+=(unsigned)m->shaft;
         if (m->oval_travel>=44064U) {
             m->oval_travel-=44064U;
