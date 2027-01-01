@@ -690,8 +690,13 @@ test repeats the comparison across the first eight factory builds.
   check in adapter.c, supported port lists in cards.c and the environment
   parsers in blaster.c and gusconf.c.
 * sb.c checks the CPU and DSP before calling mix386.c. The 60 Hz service
-  queues up to two 128-byte blocks per tick in a 1 KiB DMA ring. The
-  sound IRQ only acknowledges completion and advances a counter. Each
+  renders at most two 128-byte blocks per tick into scratch space. The
+  sound IRQ acknowledges completion and advances a counter. Immediately
+  before each copy into the 1 KiB DMA ring, the driver checks that counter
+  again. It leaves the current block and the following block untouched,
+  since DMA keeps moving even with interrupts masked. Each skipped block
+  counts as one underrun. The queue starts with three silent blocks
+  (30.72 ms) and targets four blocks ahead of the active one. Each
   garage visit stops DMA, restores the interrupt and resets the playback
   position before restarting. tools/pulse.py generates the pressure waves.
 * track.c times each run from road motion. motor.c tracks tire speed
@@ -873,6 +878,10 @@ and DOSBox-X on PATH. This compares PCM checksums across the host and
 the 16-bit DOS mixer, records the VGA demo through the emulated SB16,
 checks for silence and clipping, and runs the 8086 fallback. It covers
 all 16 engines, the maximum V12, mute and simultaneous effects.
+A DOS regression injects completions during either render and checks
+every byte of the ring across skipped deadlines and counter wrap. The
+last demo deliberately slows the 386 to 1,550 emulator cycles and
+requires reported underruns and a clean exit with `restored 1`.
 
 On Linux with Open Watcom v2 and DOSBox-X on PATH, run
 `sh tests/quarter16.sh`. This runs the quarter test as a 16-bit DOS

@@ -23,6 +23,7 @@ static volatile unsigned completed;
 static int attached, enhanced;
 static unsigned char __far *stream;
 static unsigned writer,origin,observed,stalled,underruns;
+static unsigned char scratch[PCM_BLOCK];
 static int streaming;
 volatile int card_type;
 
@@ -243,21 +244,56 @@ static void fire(int event)
     }
 }
 
-/* IRQ5/7 only acknowledges the card and advances completed. Render
-   from the 60 Hz service, so a slow VGA repaint cannot starve audio.
-   Leave the current block alone and queue about 20-30 ms ahead. */
+/* Keep one complete block between the DMA reader and a copy. CLI
+   prevents preemption during the copy, but does not stop the 8237.
+   Subtract before masking so a lapped writer cannot look like a future
+   block. All counters wrap together at 16 bits. */
+#define PCM_MIN_LEAD 2U
+#define PCM_QUEUE 5U
+#define PCM_BUDGET 2U
+
+/* Advance past every unsafe target once, including the block guarding
+   the reader. The producer never queues a full lap ahead. */
+static int skip_missed(unsigned read)
+{
+    unsigned lead=writer-read;
+    if (lead>=PCM_MIN_LEAD && lead<PCM_BLOCKS) return 0;
+    underruns+=(unsigned)(read+PCM_MIN_LEAD-writer);
+    writer=read+PCM_MIN_LEAD;
+    return 1;
+}
+
+/* The IRQ only acknowledges completion and advances the counter.
+   Never chase a moving playback position for more than two renders. */
+static void fill_stream(void)
+{
+    unsigned budget=PCM_BUDGET;
+    while (budget--) {
+        unsigned flags,read=completed-origin;
+        skip_missed(read);
+        if ((unsigned)(writer-read)>=PCM_QUEUE) break;
+        mix_block(scratch,pcm,offsets);
+        /* Playback may have caught either render. Only the live
+           counter check and short copy run with interrupts masked. */
+        flags=enter();
+        if (!skip_missed(completed-origin)) {
+            _fmemcpy(stream+(writer&(PCM_BLOCKS-1))*PCM_BLOCK,scratch,PCM_BLOCK);
+            ++writer;
+        }
+        leave(flags);
+    }
+}
+
 static void stream_tick(const Motor *m)
 {
-    unsigned read=completed,lead;
+    unsigned read=completed;
     mix_controls(m,compressor_hz(m));
     if (!streaming) {
-        /* Pre-cleared startup silence gives the first transfer a head
-           start. No triple render in the first 60 Hz callback. */
-        /* The DMA address always restarts at zero after a garage
-           visit. Preserve the cumulative IRQ count for diagnostics. */
+        /* Restart DMA at zero after each garage visit. Blocks 0 to 2
+           are startup silence, so priming also takes just two renders. */
         origin=read;
-        observed=read=0;
-        writer=1;
+        observed=0;
+        writer=PCM_QUEUE-PCM_BUDGET;
         stalled=0;
     } else {
         read-=origin;
@@ -267,16 +303,8 @@ static void stream_tick(const Motor *m)
             observed=read;
             stalled=0;
         }
-        lead=writer-read;
-        if (!lead || lead>PCM_BLOCKS) {
-            ++underruns;
-            writer=read+1;
-        }
     }
-    while ((unsigned)(writer-read)<3) {
-        mix_block(stream+(writer&(PCM_BLOCKS-1))*PCM_BLOCK,pcm,offsets);
-        ++writer;
-    }
+    fill_stream();
     if (streaming) return;
     program_dma(start,PCM_BYTES-1,0x58);
     if (command(0x48) && command(PCM_BLOCK-1) && command(0) && command(0x1c)) {

@@ -13,6 +13,10 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I"$root" -I"$root/build" \
 ./host > expected
 wcl -q -bt=dos -0 -ms -ecc -os -s -w4 -wx -k4096 \
     -i="$root" -i="$root/build" -fe=check.exe "$@" "$root/build/mix386.o"
+wcl -q -bt=dos -0 -ms -ecc -os -s -w4 -wx -k4096 \
+    -i="$root" -i="$root/build" -fe=dma.exe "$root/tests/dma386.c" \
+    "$root/blaster.c" "$root/duo.c" "$root/fm.c" "$root/gus.c" \
+    "$root/gusconf.c" "$root/timbre.c" "$root/motor.c" "$root/track.c" "$root/dyno.c"
 cp "$root/build/REVGA.EXE" "$root/build/REVPC.EXE" .
 mkdir home
 export HOME="$PWD/home" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
@@ -28,7 +32,7 @@ show recorded filename=false
 [cpu]
 core=normal
 cputype=$1
-cycles=5000
+cycles=${4:-5000}
 [mixer]
 rate=48000
 nosound=false
@@ -49,7 +53,7 @@ $2
 $3
 exit
 END
-    timeout 65 dosbox-x -fastlaunch -conf test.conf > "$1.log" 2>&1
+    timeout 65 dosbox-x -fastlaunch -conf test.conf > "$1-${4:-5000}.log" 2>&1
 }
 run_guest 386 'check > output.txt' 'dx-capture /a /-v REVGA /VGA60 /SB386 /DEMO > qa.txt'
 tr -d '\r' < OUTPUT.TXT > actual
@@ -78,7 +82,15 @@ with wave.open(str(path)) as f:
     print('Captured 10 s of active PCM, peak', peak)
 PY
 
-run_guest 8086 'echo Checking fallback' 'REVPC /SB386 /DEMO > old.txt'
-cat OLD.TXT
+run_guest 8086 'dma > dma.txt' 'REVPC /SB386 /DEMO > old.txt'
+cat DMA.TXT OLD.TXT
+grep -q 'DMA playback race and wrap checks passed' DMA.TXT
 grep -Eq 'Sound Blaster FM .*samples [1-9]' OLD.TXT
 grep -Eq 'ticks 871 .*late 0 +restored 1' OLD.TXT
+
+# Force missed deadlines. The bounded timer drain can finish a few
+# ticks past the normal demo length under this much CPU pressure.
+run_guest 386 'echo Checking overload' 'REVPC /SB386 /DEMO > slow.txt' 1550
+cat SLOW.TXT
+grep -Eq 'SB386 12500 Hz PCM +blocks [1-9][0-9]* +underruns [1-9]' SLOW.TXT
+grep -Eq 'ticks [0-9]+ .*restored 1' SLOW.TXT
