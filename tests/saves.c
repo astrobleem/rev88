@@ -356,6 +356,10 @@ static void grip_records(void)
     a.motor.flame=9;
     a.motor.squat=103;
     a.motor.heave=-9;
+    a.motor.road_phase=32100U;
+    a.motor.lift=AERO_AIR;
+    a.motor.air_ticks=6;
+    a.motor.clearance=5;
     TEST(!build_write(1,&a,&b));
     memcpy(data,maximum,39);
     data[5]=3;
@@ -369,6 +373,7 @@ static void grip_records(void)
     TEST(b.motor.mass==STOCK_KG && !b.motor.best);
     TEST(!b.motor.wheel && !b.motor.spin && !b.motor.tc);
     TEST(!b.motor.smoke && !b.motor.flame && !b.motor.squat && !b.motor.heave);
+    TEST(!b.motor.lift && !b.motor.air_ticks && !b.motor.clearance && !b.motor.road_phase);
 
     a=b;
     a.motor.grip=TRACTION;

@@ -39,7 +39,9 @@ Controls:
   H             engine layout
   Vehicle page: 3/4 final drive, 5/6 gearbox (manual/auto/CVT)
   The dashboard oval follows actual road distance; T resets it.
-  LIFT warns of unloading; AIR shows lost road contact.
+  F7 pavement moves with road speed. Hit S at speed for the
+  brake lamp and rear rise. LIFT extends the suspension. AIR
+  lifts the tires clear before they touch down and rebound.
   F2            save             F3             load
   F4            factory builds   F7             wheel/exhaust view
   Space in factory list cycles the two banks of eight engines.

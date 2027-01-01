@@ -72,7 +72,7 @@ static void start(Motor *m)
 {
     track_reset(m);
     m->wheel=m->wheel_phase=m->wheel_travel=m->tc=m->spin=m->smoke=m->flame=0;
-    m->squat=m->heave=m->lift=0;
+    m->squat=m->heave=m->lift=m->air_ticks=m->clearance=0;
     m->fraction = 0;
     m->state = CRANK;
     m->cycle = 0;
@@ -206,7 +206,7 @@ void motor_tune(Motor *m, int key)
         if (!m->mass) {
             /* A hot road tire can go straight onto the rollers. */
             m->wheel=m->shaft;
-            m->tc=m->spin=m->smoke=m->squat=m->heave=m->lift=0;
+            m->tc=m->spin=m->smoke=m->squat=m->heave=m->lift=m->air_ticks=m->clearance=0;
         }
         m->fraction=0;
         track_edit(m);
@@ -377,8 +377,26 @@ static int road_load(Motor *m,int v)
     int pressure=v>64 ? (v*v-4096)/10 : 0;
     if (pressure>=m->mass ||
         (m->lift==AERO_AIR && pressure>m->mass-m->mass/16)) {
+        /* Ease up from contact, then approach the same hysteresis
+           boundary the drivetrain will cross on landing. At most two
+           speed bins matter (244 shaft units). No height feeds back
+           into grip, acceleration, gearing or the clock. */
+        int left=m->shaft-v*122;
+        int limit=m->mass-m->mass/16;
+        int t;
+        if ((v-1)*(v-1)>=4096+(limit+1)*10) left+=122;
+        if (m->air_ticks<15) ++m->air_ticks;
+        t=m->air_ticks;
+        if (left<10*t) t=left/10;
+        m->clearance=1+t*(30-t)/32;
         m->lift=AERO_AIR;
         return 0;
+    }
+    if (m->air_ticks) {
+        /* The wheels stop falling first. Give the sprung body a short
+           compression impulse, then let the same damper settle it. */
+        m->heave=46;
+        m->air_ticks=m->clearance=0;
     }
     m->lift=pressure>=m->mass/2 ||
         (m->lift!=AERO_GROUND && pressure>=m->mass/3) ?
@@ -418,23 +436,33 @@ int motor_puff(const Motor *m)
    Tire force per unit mass sets settled travel. Against the front brakes
    the back still loads up, then relaxes as TC cuts power. A hard cut
    briefly unloads the axle. This visual response never drives the clock. */
-static void spring(Motor *m,int force,int locked)
+static void spring(Motor *m,int force,int locked,int normal)
 {
     int goal=0,load;
-    /* There can still be sliding friction as the brakes stop the wheel
-       on lift. That braking force should unload the rear. */
-    if (force && m->mass && (!m->brake || (locked && !m->tc))) {
+    /* At rest both pedals still load the axle against the line lock.
+       With road contact the rear rises under braking. Ease off over
+       the last ~3 mph so stopping doesn't prop the car up. */
+    if (!normal) goal=-112;
+    else if (m->brake && m->shaft) {
+        goal=m->shaft<168 ? -(m->shaft*2/3) : -112;
+        if (m->lift==AERO_LIFT) goal-=16;
+    } else if (force && (!m->brake || (locked && !m->tc))) {
         goal=force/(1+(m->mass>>5));
         if (m->cut && m->spin) goal-=goal/3;
         if (goal>140) goal=140;
+    }
+    if (m->lift==AERO_LIFT && !m->brake) {
+        /* Up to a fifth of static weight has come off the tires.
+           Extension dominates the smaller remaining drive squat. */
+        goal=goal/4-32-(m->mass-normal)*10/(1+(m->mass>>5));
     }
     if (!goal && !m->heave && !m->squat) return;
     load=goal-m->squat-3*m->heave;
     m->heave+=(load+(load<0 ? -5 : 5))/10;
     if (!m->heave && load>-5 && load<5) m->squat=goal;
     else m->squat+=m->heave;
-    if (m->squat<0 || m->squat>160) {
-        m->squat=m->squat<0 ? 0 : 160;
+    if (m->squat< -160 || m->squat>160) {
+        m->squat=m->squat<0 ? -160 : 160;
         m->heave=-(m->heave/4);
     }
 }
@@ -531,7 +559,7 @@ void motor_step(Motor *m, int keys)
             }
             force=tire_force(m,force,locked,normal);
         }
-        spring(m,force,locked);
+        spring(m,force,locked,normal);
         if (m->tc) {
             /* Convert axle force back to engine torque for the dial. */
             if (m->final_drive==FINAL_DRIVE_STOCK)
@@ -550,7 +578,7 @@ void motor_step(Motor *m, int keys)
         }
     } else {
         /* Original unloaded roller. No road contact or load transfer. */
-        m->smoke=m->squat=m->heave=m->lift=0;
+        m->smoke=m->squat=m->heave=m->lift=m->air_ticks=m->clearance=0;
         accel = -2;
         if (engaged) {
             if (m->final_drive==FINAL_DRIVE_STOCK)

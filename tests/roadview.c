@@ -37,10 +37,19 @@ int main(void)
     rolling=clock()-start;
 #ifdef ROAD_LIFT
     render(0,26,60);
+    m.brake=1;
+    m.squat=-128;
+    render(6000,20,60);
+    m.brake=0;
     m.lift=AERO_LIFT;
+    m.squat=-64;
     render(15000,26,60);
     m.lift=AERO_AIR;
-    render(16600,26,60);
+    m.squat=-112;
+    for (m.clearance=1;m.clearance<8;m.clearance++) render(16600,1,60);
+    render(16600,12,60);
+    for (;m.clearance;m.clearance--) render(16600,1,60);
+    m.squat=-32;
     m.lift=AERO_LIFT;
     render(15300,26,60);
 #endif

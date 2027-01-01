@@ -33,9 +33,11 @@ Press F7 for a low rear three-quarter cutaway. The wheel turns
 with the tire and flames flash on pops and at the limiter.
 Press F7 again to return to the bench. Press T to stage again
 and G to try the same setup with traction control.
-LIFT warns that
-the tires are unloading; AIR means loss of contact.
-Grip returns as the car slows.
+Pavement follows road speed. Hit S while rolling to see the
+stop lamp brighten and the rear rise. During LIFT the rear
+unloads with the tires still on the road. During AIR both
+wheels leave the ground, then the suspension catches the
+landing. A slow display can skip short changes.
 
 Look for puffs at idle and the rear settling under load.
 Sustained wheelspin builds smoke. The cloud clears once

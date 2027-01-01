@@ -61,7 +61,8 @@ typedef struct {
     int wheel_travel, wheel_phase;  /* Driven tire angle in 256 steps */
     int grip, spin, tc;  /* TC setting, actual slip and active torque cut */
     int lift;          /* transient aerodynamic contact state; not saved */
-    int squat, heave; /* Sprung body travel and rate, 32 units per display row */
+    int squat, heave; /* Signed body travel and rate, 32 units per display row */
+    int air_ticks, clearance; /* Visual takeoff ramp and tire gap (0..8 rows) */
     int flame;      /* Remaining jet visibility in 60 Hz ticks */
     int smoke;      /* Residual tire smoke, 0..240. Outside the save format. */
     int gear;       /* 0 = neutral, 1..gearbox count */
@@ -85,6 +86,7 @@ typedef struct {
     unsigned short ticks;
     int cycle;       /* four-stroke crank phase, 0..7199 tenths of a degree */
     int config;      /* explicit layout and firing geometry */
+    unsigned short road_phase; /* Forward-only camera texture, 1/128 px */
     unsigned oval_travel; /* road-only, 6-metre units */
     unsigned char oval_pos; /* 64 samples around the dashboard oval */
 } Motor;

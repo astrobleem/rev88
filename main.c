@@ -196,6 +196,7 @@ int main(int argc, char **argv)
         active=card_type;
         motor_measure(&live);
         panel_draw(&live);
+        pipe=0;
         if (ltkb_open(0) != LTKB_OK) {
             ok = 0;
             break;
@@ -244,8 +245,11 @@ int main(int argc, char **argv)
         snapshot.muted = 1;
         voice(&snapshot);
         if (notice) garage_notice(NULL);
-        if (pipe_view) {
-            pipe_view=0;
+        /* On a slow repaint the requested view can already have
+           changed again. Reclaim the shared garage buffer according
+           to the frame actually drawn before opening the menu. */
+        pipe_view=0;
+        if (pipe) {
             motor_measure(&live);
             panel_draw(&live);
         }

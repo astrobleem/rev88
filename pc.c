@@ -479,7 +479,7 @@ static void span(int x,int y,int n,int color,int block)
 
 /* Rear shoulder of the tire. The compressed rows wrap around the top
    and bottom. Clip against the pipe, which is closer to the camera. */
-static void tread(int phase,int drop,int dyno)
+static void tread(int phase,int drop,int dyno,int lift)
 {
     static const char lug[][21]={
         "#### ### __ ### ####",
@@ -504,14 +504,14 @@ static void tread(int phase,int drop,int dyno)
     for (y=2; y<=(dyno ? 17 : 20); ++y) {
         h=y>11 ? y-11 : 11-y;
         left=32+arc[h];
-        clip=y<=11+drop ? 43-left : 0;
+        clip=y-lift<=11+drop ? 43-left : 0;
         row=(phase+18+(y<11 ? -step[h] : step[h]))%6;
-        _fmemcpy(&CELL(left+clip,y),pattern[row]+clip,2*(20-clip));
+        _fmemcpy(&CELL(left+clip,y-lift),pattern[row]+clip,2*(20-clip));
     }
 }
 
 /* Compressed sidewall and a deep, polished rim seen past the tread. */
-static void wheel_face(void)
+static void wheel_face(int lift)
 {
     static const int side[]={12,12,12,11,11,10,9,7,5,2};
     static const int rim[]={7,7,7,6,6,5,3};
@@ -519,25 +519,25 @@ static void wheel_face(void)
     for (y=2; y<=20; ++y) {
         h=y>11 ? y-11 : 11-y;
         r=side[h];
-        span(64-r,y,2*r+1,GREY,177);
-        span(65-r,y,2*r-1,GREY,176);
+        span(64-r,y-lift,2*r+1,GREY,177);
+        span(65-r,y-lift,2*r-1,GREY,176);
         if (h>6) continue;
         r=rim[h];
-        span(66-r,y,2*r+1,y<12 ? WHITE : 7,219);
+        span(66-r,y-lift,2*r+1,y<12 ? WHITE : 7,219);
         if (h==6) continue;
-        span(68-r,y,2*r-2,GREY,219);
+        span(68-r,y-lift,2*r-2,GREY,219);
         if (h==5) continue;
-        span(70-r,y,2*r-5,7,219);
+        span(70-r,y-lift,2*r-5,7,219);
     }
     for (y=10; y<=12; ++y) {
-        span(65,y,5,y==10 ? WHITE : 7,219);
-        CELL(69,y)=INK(GREY)|219;
+        span(65,y-lift,5,y==10 ? WHITE : 7,219);
+        CELL(69,y-lift)=INK(GREY)|219;
     }
-    CELL(67,11)=INK(0x70)|9;
+    CELL(67,11-lift)=INK(0x70)|9;
 }
 
 /* A marked nut makes rotation visible even when the tread aliases. */
-static void lugs(int phase,int clear)
+static void lugs(int phase,int clear,int lift)
 {
     static const signed char arc[]={
         4,4,3,3,2,1,0,-1,-2,-3,-3,-4,-4,-4,-3,-3,-2,-1,
@@ -545,7 +545,7 @@ static void lugs(int phase,int clear)
     };
     int i;
     for (i=0; i<8; ++i) {
-        int x=67+arc[phase+6],y=11-arc[phase];
+        int x=67+arc[phase+6],y=11-lift-arc[phase];
         CELL(x,y)=clear ? INK(7)|219 : INK(i ? 0x70 : 0x74)|9;
         phase+=3;
         if (phase>=24) phase-=24;
@@ -642,7 +642,28 @@ static void rollers(int angle)
     }
 }
 
-static void pipe_frame(int drop,int dyno)
+static void tail_light(int drop,int on)
+{
+    int i;
+    for (i=0;i<36;i++) {
+        int y=(i<17 ? 3 : i<22 ? 2 : 1)+drop;
+        CELL(i,y)=on ? INK(0x4f)|220 : INK(0x4c)|220;
+    }
+}
+
+/* Eight groups of aggregate share the moving foreground strip.
+   Keep each one in the visible row below the smoke and the drums. */
+static void pavement(int at,int erase)
+{
+    static const unsigned char chip[]={2,7,21,24,33,49,52,69};
+    int i;
+    for (i=0;i<8;i++) {
+        int x=(chip[i]+80-at)%80;
+        CELL(x,21)=erase ? INK(7)|32 : INK(GREY)|(i%3 ? 250 : 196);
+    }
+}
+
+static void pipe_frame(int drop,int dyno,int lift)
 {
     int x,y;
     clear_screen();
@@ -655,7 +676,6 @@ static void pipe_frame(int drop,int dyno)
             int h=end+drop;
             for (y=1;y<=h;y++) CELL(x,y)=INK(4)|219;
             if (x<36) {
-                CELL(x,line+drop)=INK(0x4c)|220;
                 for (y=line+1+drop;y<h;y++) CELL(x,y)=INK(GREY)|176;
             }
             CELL(x,h)=INK(0x47)|220;
@@ -665,7 +685,7 @@ static void pipe_frame(int drop,int dyno)
     }
     label(24,2+drop,RED,"//");
     label(26,2+drop,WHITE,"88");
-    wheel_face();
+    wheel_face(lift);
     exhaust_tip(drop);
     if (dyno) {
         span(3,19,25,WHITE,220);
@@ -687,7 +707,9 @@ static void pipe_frame(int drop,int dyno)
 void pipe_draw(const Motor *m)
 {
     static int rotation,nuts,fire,gear,rpm,speed,metric,light;
-    static int drop,dyno,haze,roller;
+    static int drop,dyno,haze,roller,height,stop,paving;
+    static unsigned short track;
+    static unsigned fraction;
     int fresh=!at_pipe || dyno!=(m->mass==0);
     int state=!m->mass ? 4 : m->lift==AERO_AIR ? 6 : m->lift==AERO_LIFT ? 5 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
     int phase=(m->wheel_phase*21)>>6;
@@ -695,16 +717,46 @@ void pipe_draw(const Motor *m)
     int puff=motor_puff(m);
     int jet=m->flame ? (int)((m->ticks>>1)&7) : puff>=0 ? 8+puff : -1;
     int road=motor_speed(m);
-    int squat=m->mass && m->squat>=(drop ? 48 : 76);
-    if (fresh || squat!=drop) {
-        fresh=at_pipe=1;
-        pipe_frame(drop=squat,dyno=!m->mass);
-    } else if (haze) tire_smoke(0,0);
-    if (fresh || (m->wheel && rotation!=phase)) tread(rotation=phase,drop,dyno);
-    if (fresh || (m->wheel && nuts!=angle)) {
-        if (!fresh) lugs(nuts,1);
-        lugs(nuts=angle,0);
+    int lift=m->mass && m->lift==AERO_AIR && m->clearance;
+    int brake=m->mass && m->brake;
+    int squat=0;
+    if (m->mass) {
+        if (m->squat>=(drop>0 ? 48 : 76)) squat=1;
+        if (lift || m->squat<=(drop<0 ? -40 : -62)) squat=-1;
     }
+    /* A suspension repaint clears the text screen. Keep the road
+       scrolling through the repaint, even across a phase wrap. */
+    if (fresh) paving=-1;
+    if (fresh || squat!=drop || lift!=height) {
+        fresh=at_pipe=1;
+        pipe_frame(drop=squat,dyno=!m->mass,height=lift);
+    } else if (haze) tire_smoke(0,0);
+    if (fresh || stop!=brake) tail_light(drop,stop=brake);
+    if (fresh || (m->wheel && rotation!=phase)) tread(rotation=phase,drop,dyno,lift);
+    if (fresh || (m->wheel && nuts!=angle)) {
+        if (!fresh) lugs(nuts,1,lift);
+        lugs(nuts=angle,0,lift);
+    }
+    if (!dyno && m->shaft) {
+        unsigned delta=(unsigned short)(m->road_phase-track);
+        if (paving<0) {
+            paving=m->road_phase>>10;
+            fraction=m->road_phase&1023;
+            pavement(paving,0);
+        } else {
+            fraction+=delta>2048 ? 2048 : delta;
+            if (fraction>=1024) {
+                if (!fresh) pavement(paving,1);
+                paving=(paving+(fraction>>10))%80;
+                fraction&=1023;
+                pavement(paving,0);
+            } else if (fresh) pavement(paving,0);
+        }
+    } else {
+        if (!fresh && paving>=0) pavement(paving,1);
+        paving=-1;
+    }
+    track=m->road_phase;
     if (fresh || jet!=fire) flare(fire=jet,fresh,drop);
     haze=dyno ? 0 : m->smoke>>4;
     if (haze) tire_smoke(haze,m->ticks>>2);

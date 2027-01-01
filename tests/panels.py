@@ -128,6 +128,67 @@ def draw(screen, spans, frame):
     assert src == len(frame)
 
 
+def check_contact(left, layers, arc, base):
+    """Moving silhouette and all newly exposed pixels must agree."""
+    data, sizes = read_art(ROOT / 'contact.h', False)
+    cold = base[:72*160]
+    hot = bytearray(cold)
+    lamp = iter(data['brake_lens'])
+    mask = set()
+    for y in lamp:
+        x, width = next(lamp), next(lamp)
+        assert 6 <= y < 52 and 0 < width and x+width <= min(left[y],90)
+        for col in range(x,x+width):
+            delta = next(lamp)
+            hot[160*y+col] ^= delta
+            if delta:
+                assert (col,y) not in mask
+                mask.add((col,y))
+    assert len(mask) > 100
+    pen = [0,0,1,1,2,2,2,3,1,1,3,1,2,2,2,3]
+    def cga(src):
+        return bytearray(64*pen[a>>4] + 16*pen[a&15] + 4*pen[b>>4] + pen[b&15]
+                         for a,b in zip(src[::2],src[1::2]))
+    lit = cga(cold)
+    lamp = iter(data['brake4'])
+    for y in lamp:
+        x, width = next(lamp), next(lamp)
+        assert 6 <= y < 52 and 0 < width and x+width <= 45
+        for col in range(x,x+width):
+            lit[80*y+col] ^= next(lamp)
+    assert lit == cga(hot)
+    feet = []
+    runs = data['foot_runs']
+    assert len(runs) % 3 == 0
+    for y,x,width in zip(runs[::3],runs[1::3],runs[2::3]):
+        assert len(feet) == x and width > 0
+        feet.extend([y]*width)
+    first = sizes['FULL_ROWS']
+    assert len(feet) == 160 and min(feet)+1 == first == 137 and max(feet) == 167
+    # Check the illumination across columns as well as depth. A single
+    # repeated asphalt sample loses the gap under the near wheel.
+    gap = data['under_tire']
+    assert len(gap) == 8*160
+    near = {gap[y*160+x] for y in range(8) for x in range(106,132)}
+    assert 0 in near and 0x88 in near and any(v & 0x11 for v in near)
+    spans = data['car_runs']
+    assert len(spans) % 3 == 0
+    body = set()
+    for y,x,width in zip(spans[::3],spans[1::3],spans[2::3]):
+        assert first <= y < 168 and 0 < width and x+width <= 160
+        for col in range(x,x+width):
+            assert (col,y) not in body
+            body.add((col,y))
+    assert body == {(x,y) for x,foot in enumerate(feet) for y in range(first,foot+1)}
+    for spans, _ in layers:
+        for start,end in spans:
+            assert all(k//160 <= feet[k%160] for k in range(start,end))
+    assert all(y+1 <= feet[x] for x,y in zip(arc[::2],arc[1::2]))
+    # Keep the two bottom rows the CGA compositor refreshes clear of
+    # the strip of floor that is only repainted as the wheel rises.
+    assert max(feet[:54]+feet[134:]) < 166
+
+
 def check_pipe(w16):
     tables, sizes = read_art(ROOT / 'pipeart.h', w16)
     base = (decode(tables['pipe_top'], 72) + decode(tables['pipe_bottom'], 108)
@@ -185,6 +246,7 @@ def check_pipe(w16):
         assert x < 153 and y+1 < 180 and fixed(x,y)
         assert y+1 < 143 or x >= 108
         assert x+160*y not in used and x+160*(y+1) not in used
+    check_contact(left,layers,arc,base)
     for spans, frames in layers:
         for frame in frames[1:]:
             before = bytes(screen)

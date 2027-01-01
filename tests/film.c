@@ -295,38 +295,137 @@ int main(int argc,char **argv)
     m->mass=0;
     draw(m,0);
     assert(!diff(0,150,320,182));
-    /* Original F7 art is static across every road speed, including
-       AIR. Wheel/exhaust/roller movement is independent of status. */
+    /* A free tire can spin against a line lock. It cannot scroll
+       the asphalt. Once rolling the texture comes from shaft travel
+       alone, even when the independent wheel is stopped. */
     motor_stage(m);
     m->mass=1400;
     m->state=OFF;
     m->wheel=19000;
-    m->shaft=0;
     draw(m,1);
     _fmemcpy(reference,screen,BYTES);
-    for (i=0;i<=19000;i+=500) {
-        m->shaft=i;
+    for (i=0;i<20;i++) {
+        m->ticks+=3;
+        track_step(m,0);
+        draw(m,0);
+        assert(!diff(0,166,320,200));
+    }
+    m->wheel=0;
+    m->shaft=3200;
+    for (i=0;i<40;i++) {
         m->ticks+=3;
         track_step(m,m->shaft);
+        track_step(m,m->shaft);
+        track_step(m,m->shaft);
         draw(m,0);
-        assert(!diff(0,170,320,200));
+        assert(diff(0,169,320,182)>5);
+        assert(!diff(0,182,320,200));
+        _fmemcpy(reference,screen,BYTES);
     }
+    m->shaft=0;
+    draw(m,0);
     _fmemcpy(reference,screen,BYTES);
+    for (i=0;i<10;i++) {
+        m->ticks+=3;
+        track_step(m,0);
+        draw(m,0);
+        assert(!diff(0,0,320,200));
+    }
+    /* At rest the lamps illuminate without pitching the car. At road
+       speed the body rises independently from the still-planted wheel. */
+    m->brake=1;
+    draw(m,0);
+    assert(diff(0,0,180,60)>100 && !diff(0,60,320,200));
+    m->squat=-128;
+    draw(m,0);
+    assert(diff(0,65,144,130)>160);
+    assert(!diff(214,55,300,160) && !diff(0,146,320,200));
     m->lift=AERO_LIFT;
+    m->squat=-80;
+    m->brake=0;
     draw(m,0);
-    assert(!diff(0,170,320,200));
+    assert(!diff(214,55,300,160) && !diff(0,146,320,200));
     m->lift=AERO_AIR;
+    m->clearance=8;
     draw(m,0);
-    assert(!diff(0,170,320,200));
+    assert(diff(214,55,300,160)>250 && diff(0,146,72,157)>30);
+    assert(diff(184,159,285,168)>50 && !diff(0,168,320,200));
+    /* A launch clipped at the top must be reversible even after
+       skipped frames and a brake transition while airborne. */
+    for (i=0;i<77;i++) {
+        m->squat=((i*7)%11-5)*32;
+        m->brake=i%3==0;
+        m->clearance=(i*5)%9;
+        m->lift=m->clearance ? AERO_AIR : AERO_GROUND;
+        m->flame=i%9;
+        m->ticks+=5;
+        draw(m,0);
+        assert(!diff(0,168,320,200));
+    }
     m->lift=AERO_GROUND;
+    m->brake=m->squat=m->clearance=m->flame=0;
     draw(m,0);
-    assert(!diff(0,170,320,200));
+    assert(!diff(0,0,320,200));
+    /* Compare a long sequence of incremental repaints with a cold
+       frame. Freeze tire angle and speed to avoid the shutter loop. */
+    draw(m,1); /* resynchronize the paint line after the fast shutter */
+    for (i=0;i<88;i++) {
+        m->squat=((i*5)%11-5)*32;
+        m->brake=(i/7)&1;
+        m->clearance=(i*7)%9;
+        m->lift=m->clearance ? AERO_AIR : AERO_GROUND;
+        m->flame=i%8;
+        m->smoke=(i%6<2) ? 145 : 0;
+        m->ticks+=7;
+        draw(m,0);
+        _fmemcpy(reference,screen,BYTES);
+        draw(m,1);
+        assert(!diff(0,0,320,200));
+    }
+    /* Dense haze may rebuild W16's lower surface while the tail
+       light changes above it. Also jump directly between both stops. */
+    m->lift=AERO_GROUND;
+    m->clearance=m->flame=0;
+    m->smoke=240;
+    for (i=0;i<30;i++) {
+        m->squat=i%6<3 ? -160 : 160;
+        m->brake=i&1;
+        m->ticks+=3;
+        draw(m,0);
+        _fmemcpy(reference,screen,BYTES);
+        draw(m,1);
+        assert(!diff(0,0,320,200));
+    }
+    /* Long irregular stretches of running, landing, braking and
+       staging. A discrete contact change may coincide with a skipped
+       repaint or a wrap of either independent phase clock. */
+    motor_init(m);
+    m->mass=1200; m->torque=700; m->redline=8500; m->cylinders=12;
+    m->induction=2; m->psi=20; m->gearbox_type=BOX_AUTO;
+    m->final_drive=476; m->grip=TRACTION;
+    motor_stage(m);
+    m->ticks=63500U;
+    draw(m,1);
+    for (i=0;i<4250;i++) {
+        motor_step(m,i<3403 ? GAS : BRAKE);
+        if (i%59==7 || i%107==11 || (i>3320 && i<3525 && i%3==1))
+            draw(m,0);
+    }
+    assert(!m->shaft && !m->wheel && !m->lift && !m->squat);
+    motor_stage(m);
+    m->state=OFF;
+    draw(m,0);
+    _fmemcpy(reference,screen,BYTES);
+    draw(m,1);
+    /* A stopped wheel can finish on a different angle. Everything
+       outside its fixed bounds should match a clean stage. */
+    assert(!diff(0,0,144,182) && !diff(0,166,320,182));
     if (sample) assert(!fclose(sample));
 #ifdef __WATCOMC__
     _ffree(reference);
     _ffree(screen);
 #endif
     if (argc<2 || strcmp(argv[1],"frames"))
-        puts("Wheel, smoke, flame and display bank checks passed.");
+        puts("F7 road, brake, lift, wheel, smoke, flame and display bank checks passed.");
     return 0;
 }

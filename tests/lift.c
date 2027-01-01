@@ -14,10 +14,23 @@ static void at(Motor *m,int mass,int v)
 int main(void)
 {
     Motor a,b;
-    int i,lo,hi,ground,air,previous;
+    int i,lo,hi,ground,air,previous,max_gap=0,flight=0,braking=0;
+    /* Brake lift is a signed spring. Only the body moves at normal
+       speeds, and the tail settles again before the next pull. */
+    at(&a,1400,40);
+    for (i=0;i<20;i++) {
+        motor_step(&a,BRAKE);
+        assert(a.brake && !a.clearance && !a.air_ticks);
+        if (a.squat<braking) braking=a.squat;
+    }
+    assert(braking<=-112 && braking>=-160);
+    for (i=0;i<48;i++) motor_step(&a,0);
+    assert(!a.brake && !a.squat && !a.heave && a.shaft);
+    for (i=0;i<300;i++) motor_step(&a,BRAKE);
+    assert(!a.shaft && !a.squat && !a.heave && a.brake);
     at(&a,1400,134);
     motor_step(&a,0);
-    assert(a.lift==AERO_LIFT);
+    assert(a.lift==AERO_LIFT && !a.clearance && a.squat<0);
     at(&a,1400,135);
     assert(motor_speed(&a)>300);
     motor_step(&a,0);
@@ -77,7 +90,7 @@ int main(void)
     motor_grip(&a,TRACTION);
     assert(a.wheel==1000);
     motor_stage(&a);
-    assert(a.lift==AERO_GROUND);
+    assert(a.lift==AERO_GROUND && !a.clearance && !a.air_ticks && !a.squat);
     /* Actual acceleration, not a synthetic speed assignment: reach
        takeoff on a high-output 1200 kg automatic in about a minute. */
     motor_init(&a);
@@ -85,9 +98,32 @@ int main(void)
     a.mass=1200; a.torque=700; a.redline=8500; a.cylinders=12;
     a.induction=2; a.psi=20; a.gearbox_type=BOX_AUTO;
     a.final_drive=476; a.grip=TRACTION;
-    for (i=0;i<5000 && a.lift!=AERO_AIR;i++) motor_step(&a,GAS);
-    assert(a.lift==AERO_AIR && motor_speed(&a)>280 && i<5000);
-    printf("Actual tuned run: %d ticks to AIR at %d mph.\n",i,motor_speed(&a));
+    for (i=0;i<5000 && a.lift!=AERO_AIR;i++) {
+        assert(!a.clearance && !a.air_ticks);
+        motor_step(&a,GAS);
+        if (a.lift==AERO_LIFT && motor_speed(&a)>240)
+            assert(a.squat<=-32 && !a.clearance);
+    }
+    assert(a.lift==AERO_AIR && motor_speed(&a)==283 && i==3380);
+    assert(a.clearance==1 && a.air_ticks==1 && a.squat<0);
+    printf("Actual tuned run reached AIR in %d ticks at %d mph.\n",i,motor_speed(&a));
+    b=a;
+    b.page=VEHICLE;
+    for (i=0;i<20 && b.mass;i++) motor_tune(&b,0);
+    assert(!b.mass && !b.clearance && !b.air_ticks && !b.squat && !b.lift);
+    while (a.lift==AERO_AIR && flight<99) {
+        assert(!a.spin && !a.smoke && !a.tc && a.squat<0);
+        assert(a.clearance>0 && a.clearance<=8);
+        if (a.clearance>max_gap) max_gap=a.clearance;
+        previous=a.clearance;
+        motor_step(&a,++flight<24 ? GAS : BRAKE);
+        assert(a.clearance>=previous-1 && a.clearance<=previous+1);
+    }
+    assert(max_gap==8 && flight==43 && a.lift==AERO_LIFT);
+    assert(!a.clearance && !a.air_ticks && a.heave>0);
+    for (i=0;i<800;i++) motor_step(&a,BRAKE);
+    assert(!a.shaft && !a.wheel && !a.lift && !a.squat && !a.heave);
+    printf("Takeoff, free tire and landing passed (%d AIR ticks, %d rows).\n",flight,max_gap);
     printf("Lift contact: AIR %d mph; recovered %d mph; partly unloaded brake %d vs %d.\n",air,ground,lo,hi);
     return 0;
 }

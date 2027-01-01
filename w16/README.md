@@ -50,7 +50,11 @@ test needs simultaneous held keys because braking cancels the **F** latch.
 **G** toggles traction control anywhere on the bench. Factory engines
 start with TC off. Press **F7** to toggle the low rear three-quarter
 view. [Bloodshot frames](../tools/PIPE.md) follow wheel motion. Watch
-for idle puffs, exhaust flames, suspension travel and tire smoke. On CAR,
+for idle puffs, exhaust flames and tire smoke. Grit moves with road
+speed. **S** lights the stop lamp and unloads the rear at speed.
+During LIFT the body rises on its suspension. During AIR the tires
+leave the road. The suspension compresses again on landing. Very
+short changes can fall between GDI repaints on slower systems. On CAR,
 tap **1** until the weight reads DYNO. Press **T**, **F7** and hold **W**.
 The tire and rollers turn together without a burnout. At high speeds
 the animation slows the apparent rotation so you can see it. Use the

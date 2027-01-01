@@ -2,7 +2,7 @@
 
 **60 mph at the tires. 0 mph on the road.**
 
-REV/88 turns an 8088-class PC into an engine tuning bench. Pick one of eight
+REV/88 turns an 8088-class PC into an engine tuning bench. Pick one of sixteen
 engines, wind it up in neutral, then put it in gear and find out how much of
 that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
 
@@ -11,6 +11,14 @@ that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
   <img width="48%" src="docs/screenshots/wheelspin.png" alt="The same pull viewed with F7. Smoke rolls off the rear tire and a flame shoots out of the exhaust."><br>
   <sub>One pull, two views. Tandy 1000 mode 9 in DOSBox, 320 × 200 in 16 colors, displayed at 4:3.</sub>
 </p>
+
+## F7 camera preview
+
+This source tree builds on the browser and floppy preview at `b43c428`.
+The current F7 camera adds moving pavement, brake lights, suspension
+travel and visible takeoff and landing. DOS CGA has a native four-color
+drawing path. [Try the camera or reproduce the tests](tools/PIPE.md).
+The older release and trailer downloads below predate these changes.
 
 ## Download and play
 
@@ -74,10 +82,10 @@ gears and measure how quickly your build reaches 60 mph.
 - **Compare runs.** The 0–60 clock reports hundredths of a second from
   simulation ticks. Compare your last run with the best for your current tune.
 - **Watch the wheel and tailpipe.** Press **F7** for a low rear three-quarter
-  view. Watch the rear settle under load and smoke roll off a slipping tire.
-  At idle the pipe puffs. At the limiter it spits flame. Press **F7** again
-  to return to the same controls.
-- **Keep your favorites.** Eight factory engines and eight personal garage
+  view. The rear squats on launch and rises under braking. Look for
+  moving grit, a tire gap during AIR, idle puffs and limiter flames.
+  Press **F7** again to return to the same controls.
+- **Keep your favorites.** Sixteen factory engines and eight personal garage
   slots, including saved vehicle weight and best time.
 
 <p align="center">
@@ -229,11 +237,16 @@ Sustained slip above about 8 mph builds smoke at the contact patch.
 The cloud disperses after you lift or switch TC on. In neutral you can
 rev the engine, hear a pop and see a flame with the wheel at rest.
 
-**LIFT** warns of high-speed
-aerodynamic unloading. **AIR** indicates lost road contact,
-while the F7 artwork remains unchanged. As the car
-slows it reconnects to the pavement. The generic game body
-model takes mass into account; not every car will lift.
+Watch the flecks of pavement below the tire. They move with road
+speed and stay still in a stationary burnout. Hit **S** at speed.
+The stop lamp brightens, the rear rises and then settles as you stop.
+
+**LIFT** means air pressure is taking weight off the tires. The rear
+suspension extends while the tire stays on the road. In **AIR** both
+tires clear the ground. The driven wheel can spin up freely even as
+road speed falls. Watch the rear compress and rebound when the tires
+touch down. Mass and speed determine whether the car can take off.
+See [the 283 mph setup](tools/PIPE.md#the-283-mph-setup) to try it.
 
 To try the same tune on the rollers, leave F7, press **V** for CAR and
 tap **1** until **DYNO** appears, one step below 500 kg. Press **T**,
@@ -553,12 +566,14 @@ test repeats the comparison across all eight factory builds.
   The front end takes a short snapshot with the update callback deferred.
   Drawing and the peak scan happen with updates enabled. For F7, pipe.c
   plays [pre-rendered Bloodshot artwork](tools/PIPE.md) with independent
-  wheel, body, exhaust, smoke and dyno layers. It reuses the DOS garage
+  wheel, body, road, exhaust, smoke and dyno layers. It reuses the DOS garage
   workspace while the camera is active. Visual rotation is capped for
   visibility at speed. CAR reports the simulated tire and road speeds.
 * pcgfx.c converts changed areas of a 32 KiB packed dashboard into
   interleaved CGA mode 04h, planar EGA mode 0Dh, planar VGA mode 12h
-  or packed VGA mode 13h. Mode 12h doubles each pixel horizontally and
+  or packed VGA mode 13h. In CGA the F7 wheel, lamp, pavement and smoke
+  use native two-bit pixels. Two bank copies put the changing strips on
+  screen. Mode 12h doubles each pixel horizontally and
   maps every five source lines to twelve scanlines to fill a 4:3 screen.
   In EGA and mode 12h, the driver finishes all four color planes of
   each four-row band before moving down the screen. This keeps a moving
@@ -675,6 +690,15 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
   tests/grip.c motor.c track.c factory.c dyno.c -o build/grip
 ./build/grip
+for name in inset lift; do
+  cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
+    "tests/$name.c" motor.c track.c factory.c dyno.c -o "build/$name"
+  "./build/$name"
+done
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ilibtandy/include \
+  tests/configs.c w16/frame.c motor.c track.c factory.c dyno.c timbre.c \
+  synth.c libtandy/src/lt_chip.c -o build/configs
+./build/configs
 for layout in DOS_MODEL REV_W16; do
   cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -D"$layout" \
     tests/film.c pipe.c motor.c track.c factory.c dyno.c -o build/filmtest
@@ -694,14 +718,17 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ibuild -DGUS_TEST \
 ```
 
 Run `python3 tests/panels.py` to check the banked dashboard, CAR panel,
-both F7 frame sets and background restoration.
+both F7 frame sets, the stop-lamp exposures and the ground under the tires.
+With DOSBox and Open Watcom configured, `sh tests/cga.sh` compares
+1,916 actual CGA frames and times three draw workloads. See the
+[CGA measurements](tools/PIPE.md#cga-measurements).
 
 Run `python3 tests/effects.py` to check the five synthesized PCM clips,
 their attack and decay, the timing of the turbo flutter and the 7,200-byte
 bank size. See [W16 audio tests](w16/README.md#build-and-check) for the
 optional native helper checks.
 
-The nine C tests above also run as Watcom DOS executables. The setup test uses
+The tests use a C89 host compiler. The setup test uses
 a fresh CFGTEST directory and checks all 21,000 combinations for normal
 launches and video tests, file replacement, malformed settings and
 conflicting files. The save test creates
@@ -714,8 +741,10 @@ boost, shifts, power, muting, key decoding and over 40,000 randomized
 steps. The vehicle test checks all 24 weight comparisons above and
 the 0–60 clock. The grip test compares traction control on and off,
 checks the driven wheel angle, brake release, load transfer and smoke
-buildup and decay. The film test checks both memory layouts through timer
-wrap, skipped frames, restaging, idle, limiter cuts and dyno changes.
+buildup and decay. The lift test drives a 1,200 kg car through takeoff,
+braking and recovery. The film test checks both memory layouts through
+timer wrap, skipped frames, repeated landings, restaging, idle, limiter
+cuts, stop-lamp changes and dyno transitions.
 See [frame comparisons](tools/PIPE.md#compare-16-bit-playback) to check
 the assembly paths against the portable renderer.
 The audio test checks OPL register writes, layered output,
