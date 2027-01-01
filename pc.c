@@ -507,10 +507,10 @@ void panel_draw(const Motor *m)
     }
     if (audio != route+card_type*4) {
         static const char *const only[]={
-            " SPEAKER"," FM ONLY","  SB+PCM","MMB 2XAY","CMS 12CH"," GUS GF1"
+            " SPEAKER"," FM ONLY","  SB+PCM","MMB 2XAY","CMS 12CH"," GUS GF1"," SB386  "
         };
         static const char *const layered[]={
-            " SPEAKER"," FM + PC"," SB + PC","MMB + PC","CMS + PC","GUS + PC"
+            " SPEAKER"," FM + PC"," SB + PC","MMB + PC","CMS + PC","GUS + PC","386 + PC"
         };
         const char *s = " SPEAKER";
         if (route==3) s="   MUTED";
@@ -769,8 +769,6 @@ void pipe_draw(const Motor *m)
 {
     static int rotation,nuts,fire,gear,rpm,speed,metric,light;
     static int drop,dyno,haze,roller,height,stop,paving;
-    static unsigned short track;
-    static unsigned fraction;
     int fresh=!at_pipe || dyno!=(m->mass==0);
     int state=!m->mass ? 4 : m->lift==AERO_AIR ? 6 : m->lift==AERO_LIFT ? 5 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
     int phase=(m->wheel_phase*21)>>6;
@@ -799,25 +797,18 @@ void pipe_draw(const Motor *m)
         lugs(nuts=angle,0,lift);
     }
     if (!dyno && m->shaft) {
-        unsigned delta=(unsigned short)(m->road_phase-track);
-        if (paving<0) {
-            paving=m->road_phase>>10;
-            fraction=m->road_phase&1023;
+        /* Map a 2^19-unit lap to 80 columns. A repaint, a wrap and
+           a switch back from the bench all land on the same cell. */
+        int at=(((unsigned)(m->road_phase>>8)&2047U)*5U)>>7;
+        if (fresh || paving!=at) {
+            if (!fresh && paving>=0) pavement(paving,1);
+            paving=at;
             pavement(paving,0);
-        } else {
-            fraction+=delta>2048 ? 2048 : delta;
-            if (fraction>=1024) {
-                if (!fresh) pavement(paving,1);
-                paving=(paving+(fraction>>10))%80;
-                fraction&=1023;
-                pavement(paving,0);
-            } else if (fresh) pavement(paving,0);
         }
     } else {
         if (!fresh && paving>=0) pavement(paving,1);
         paving=-1;
     }
-    track=m->road_phase;
     if (fresh || jet!=fire) flare(fire=jet,fresh,drop);
     haze=dyno ? 0 : m->smoke>>4;
     if (haze) tire_smoke(haze,m->ticks>>2);

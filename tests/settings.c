@@ -19,7 +19,7 @@
 static void check_args(const Settings *s, int test)
 {
     static const char *const video[]={"","/VGA60","/VGA","/EGA","/CGA",""};
-    static const char *const cards[]={"","/FM","/SB","/MMB","/CMS","/GUS","/MUTE"};
+    static const char *const cards[]={"","/FM","/SB","/MMB","/CMS","/GUS","/SB386","/MUTE"};
     static const unsigned ay[]={0x300,0x220,0x2f0,0x310,0x320};
     static const unsigned cms[]={0x220,0x210,0x230,0x240,0x250};
     const char *args[ARG_COUNT];
@@ -86,7 +86,7 @@ static void options(void)
     static const char *bad[]={
         "/GUS:240","/MMB:330","/MMB:","/MMB:2FO","/CMS:300",
         "/CMS:0220","/CMS:3F8","/MMB:300 /SB","/MMB:30","/CMS220",
-        "/CMS:","/GUSX","/FM:388","/SB:220","/","", "MMB"
+        "/CMS:","/GUSX","/FM:388","/SB:220","/SB386:2","/SB38","/SB386X","/","", "MMB"
     };
     int card=-1;
     unsigned i,port=0;
@@ -95,6 +95,7 @@ static void options(void)
     TEST(card_option("/mMb",&card,&port) && card==MIND_SCAPE && port==0x300);
     TEST(card_option("/mmb:2f0",&card,&port) && card==MIND_SCAPE && port==0x2f0);
     TEST(card_option("/cms",&card,&port) && card==GAME_BLASTER && port==0x220);
+    TEST(card_option("/sb386",&card,&port) && card==SB386 && !port);
     TEST(card_option("/gus",&card,&port) && card==ULTRASOUND && !port);
 }
 

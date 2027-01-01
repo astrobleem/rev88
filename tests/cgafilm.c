@@ -129,7 +129,7 @@ int main(int argc,char **argv)
         m->state=RUN;
         m->mass=next(19) ? 1100 : 0;
         m->shaft=next(9) ? next(18999) : 0;
-        m->road_phase+=next(2200);
+        m->road_phase+=(unsigned long)next(19000)*13;
         m->wheel_phase=next(256);
         m->wheel=next(4) ? next(18999) : 0;
         m->squat=((int)next(11)-5)*32;

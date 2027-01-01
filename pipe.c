@@ -930,7 +930,13 @@ void pipe_render(const Motor *m,int fresh,Byte __far *pixels,const unsigned *row
 #ifdef CGA_CAR
     int altitude=0;
 #endif
-    static unsigned short ground,nearby,farther;
+    /* Sample absolute distance, including missed frames. One packed
+       pair per 2048 shaft units up close. The back layer travels 3/4
+       as fast. Keep the low 16 bits of distance in 1/64 pair steps
+       for a cheap multiply on 8088 (256 pairs per texture). */
+    static unsigned nearby,farther;
+    unsigned travel=(unsigned)(m->road_phase>>5);
+    unsigned near_at=(travel>>6)&255U,far_at=((travel*3U)>>8)&255U;
     int rolling=m->mass && m->shaft;
     int pave=0,dirty_road=0;
     int at=m->wheel_phase,streak=m->wheel>=750 ? 20 : 4;
@@ -964,24 +970,10 @@ void pipe_render(const Motor *m,int fresh,Byte __far *pixels,const unsigned *row
         m->lift!=AERO_AIR && (unsigned short)(m->ticks-drawn)<2U) return;
     if (fresh) {
         used=0;
-        ground=nearby=m->road_phase;
-        farther=nearby-(nearby>>2);
         pave=rolling;
     } else {
         int step=(at-last)&255;
-        unsigned dt=(unsigned short)(m->road_phase-ground);
-        ground=m->road_phase;
-        if (rolling) {
-            /* Shorten long exposures on adapters that skip repaints.
-               The aggregate always travels in the forward direction. */
-            unsigned inc=dt>768U ? 768U : dt;
-            unsigned short next_near=(unsigned short)(nearby+inc);
-            unsigned short next_far=(unsigned short)(farther+inc-(((nearby&3)+inc)>>2));
-            pave=cloudy || !used || (nearby>>8)!=(next_near>>8)
-                 || (farther>>8)!=(next_far>>8);
-            nearby=next_near;
-            farther=next_far;
-        }
+        pave=rolling && (cloudy || !used || nearby!=near_at || farther!=far_at);
         if (used && (pave || !rolling)) {
             road(-1,0);
             dirty_road=1;
@@ -1090,7 +1082,11 @@ void pipe_render(const Motor *m,int fresh,Byte __far *pixels,const unsigned *row
         if (wipe) pipe_damage(0,TOP,320,END-TOP);
     }
 #endif
-    if (pave) road(nearby>>8,farther>>8);
+    if (pave) {
+        nearby=near_at;
+        farther=far_at;
+        road(nearby,farther);
+    }
     if (pave || dirty_road) pipe_damage(0,166,320,16);
     pose=next;
     if (force || t!=tire) tread(tire=t);

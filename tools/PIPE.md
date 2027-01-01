@@ -69,10 +69,13 @@ status and the return key. Ordered dithering stays fixed in screen space.
   reference per revolution. At low speed the loops use the actual angle.
   At speed, bounded forward steps and a longer exposure avoid a stopped or
   backward-looking wheel on a slow screen. Use TIRES on CAR for measurement.
-* **Pavement.** A wrapping 16-bit phase advances from road speed at 60 Hz.
-  The two layers of grit move down and left at a 3 to 4 speed ratio. The
-  animator shortens the apparent distance after a skipped frame. The
-  shadow stays below the car. The ground stays still at zero road speed
+* **Pavement.** Each 60 Hz tick adds the unrounded road speed to a separate
+  distance counter. Foreground grit moves down and left at about 96
+  source pixels per second horizontally at 60 mph and 192 at 120 mph.
+  The far layer moves at three quarters of that speed. Both use absolute
+  distance so missed frames and returning to F7 preserve travel. Text
+  mode maps each 524,288 units to 80 columns. The shadow stays below
+  the car. The ground stays still at zero road speed
   and on the dyno, even when the driven wheel is spinning.
 * **Load transfer.** The spring follows tire force and mass. Travel ranges
   from five rows of compression to five of extension. The body, badge,

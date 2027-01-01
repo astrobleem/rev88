@@ -807,11 +807,11 @@ static void switches(const Motor *m)
             label(240,160,"O",15);
             if (output>3) {
                 static const char *const names[]={
-                    "         ","FM ONLY  ","SB FM+PCM","MMB 2X AY","CMS 12 CH","GUS GF1  "
+                    "         ","FM ONLY  ","SB FM+PCM","MMB 2X AY","CMS 12 CH","GUS GF1  ","SB386 PCM"
                 };
                 if (m->card==1) s=names[card_type];
                 else {
-                    static const char *const tag[]={"","FM","SB","MMB","CMS","GUS"};
+                    static const char *const tag[]={"","FM","SB","MMB","CMS","GUS","386"};
                     static char blend[10];
                     const char *suffix="+PC";
 #ifndef PC_GRAPHICS

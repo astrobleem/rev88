@@ -123,7 +123,7 @@ static void draw(const Settings *s,int focus,const char *message,int warning)
     };
     static const char *const sound[] = {
         NULL,"AdLib FM","Sound Blaster","Mindscape Music Board",
-        "CMS / Game Blaster","Gravis UltraSound","Start muted"
+        "CMS / Game Blaster","Gravis UltraSound","Sound Blaster 386 PCM","Start muted"
     };
     static const char *const tips[] = {
         "80-column color text. Same engine, garage and timing controls.",
@@ -159,9 +159,10 @@ static void draw(const Settings *s,int focus,const char *message,int warning)
     put(9,12,DIM,tandy ? "Mode 9" : "T tests video only");
     put(5,15,tandy || !supported(s->video) ? GOLD : GREY,
         supported(s->video) ? tips[s->video] : "Video adapter does not support this mode. Pick another.");
-    if (s->audio==SOUND_BLASTER) {
+    if (s->audio==SOUND_BLASTER || s->audio==SB386) {
         if (env && blaster_config(env,&port,&irq,&dma)) {
-            sprintf(info,"BLASTER  %03Xh   IRQ %u   DMA %u     FM + digital effects",port,irq,dma);
+            sprintf(info,"BLASTER  %03Xh   IRQ %u   DMA %u     %s",port,irq,dma,
+                    s->audio==SB386 ? "386+ and SB 2.0+ for PCM engine" : "FM + digital effects");
             put(5,16,CYAN,info);
         } else put(5,16,GOLD,"BLASTER missing or unsupported. FM fallback only.");
     } else if (s->audio==MIND_SCAPE || s->audio==GAME_BLASTER) {
