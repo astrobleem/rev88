@@ -12,14 +12,20 @@ that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
   <sub>One pull, two views. Tandy 1000 mode 9 in DOSBox, 320 × 200 in 16 colors, displayed at 4:3.</sub>
 </p>
 
-## What's new in v1.2.0
+## What's new in v1.3.0
+
+On a 386 or newer with a compatible Sound Blaster, the optional
+[386 PCM mode](#sound-blaster-386-pcm) generates continuous digital engine
+sound with overlapping effects. Older CPUs and DSPs keep the normal sound
+path. F7 pavement travels in proportion to actual road distance and remains
+still during a stationary burnout or dyno run.
+
+## Other recent improvements
 
 Set bore and stroke, see displacement in cc and liters, and time a
 [standing quarter mile](#try-a-quarter-mile) with trap speed and best runs.
 On CAR, 7/8 adjusts bore and 9/0 adjusts stroke. Older garage files still
 load; saves containing new dimensions or a quarter-mile record use v6.
-
-## Other recent improvements
 
 Adjustable final drive, selectable transmissions (manual, automatic and CVT),
 engine configurations, dashboard oval and high-speed LIFT/AIR. The F7
@@ -27,23 +33,21 @@ camera adds moving pavement, brake lights, suspension travel and visible
 takeoff and landing. DOS CGA rendering is faster, and native PC-98 26K sound
 has been corrected. [Camera details](tools/PIPE.md).
 
-The v1.2.0 downloads are an emulator-qualified preview; physical hardware
-verification is still pending.
+The v1.3.0 release is emulator-qualified; new physical hardware verification
+is still pending.
 
 ## Download and play
 
 [**Play REV/88 in your browser**](https://astrobleem.github.io/rev88/) - choose IBM XT (CGA and speaker) or Tandy 1000 (16-color TGA and PSG), with mobile touch controls.
 
-[**REV/88 v1.2.0 preview release**](https://github.com/astrobleem/rev88/releases/tag/v1.2.0) · [**DOS ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REV88-DOS.zip) · [**ELKS/W16 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REV88-ELKS.zip) · [**Native PC-98 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REV88-PC98.zip)
+[**REV/88 v1.3.0 release**](https://github.com/astrobleem/rev88/releases/tag/v1.3.0) · [**DOS ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-DOS.zip) · [**ELKS/W16 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-ELKS.zip) · [**Native PC-98 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-PC98.zip)
 
-[**IBM bootable 360K floppy**](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REVIBM.IMG) · [**Tandy bootable 360K floppy**](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REVTANDY.IMG) - starts REV/88 from FreeDOS. [Gotek setup and earlier preview details](https://astrobleem.github.io/rev88/#floppy).
+[**IBM bootable 360K floppy**](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REVIBM.IMG) · [**Tandy bootable 360K floppy**](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REVTANDY.IMG) - starts REV/88 from FreeDOS. [Gotek setup](https://astrobleem.github.io/rev88/#floppy).
 
-[720K DOS data disk](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REV88-DOS-720K.img) · [720K ELKS data disk](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REV88-ELKS-720K.img) · [Instruction manual](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REV88-v1.2.0-Manual.pdf) · [Printable big-box artwork](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REV88-v1.2.0-Big-Box.zip)
+[720K DOS data disk](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-DOS-720K.img) · [720K ELKS data disk](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-ELKS-720K.img) · [Instruction manual](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-v1.3.0-Manual.pdf) · [Printable big-box artwork](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-v1.3.0-Big-Box.zip)
 
 PC-98 owners: try `REV98 /26K` for the standard sound or `REV98GR /26K`
 for the gritty sound. We welcome feedback on both. See [PC-98 instructions](pc98/PLAY98.TXT).
-
-[v1.0.1 stable release remains available](https://github.com/astrobleem/rev88/releases/tag/v1.0.1).
 
 ## Trailer build source
 
@@ -76,11 +80,6 @@ Copy the four EXEs from `build/` into one writable DOS directory and run
 ---
 
 ## Guide for the source in this checkout
-
-**New since v1.2.0** — [Sound Blaster 386 PCM](#sound-blaster-386-pcm)
-and F7 pavement that moves in proportion to road speed. [Build from
-source](#build-from-source) to try both changes. The v1.2.0 downloads
-above predate them.
 
 REV/88 is a virtual engine bench for 8088-class PCs running DOS or ELKS
 with W16. Tune an engine, listen to it hit the limiter, shift through six
@@ -116,7 +115,7 @@ gears and measure both 0–60 mph and the standing quarter mile.
 
 ## Quick start
 
-Download the [DOS ZIP](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REV88-DOS.zip) and extract all four executables into the same writable DOS directory. Developers can instead use the [source build instructions below](#build-from-source). Run
+Download the [DOS ZIP](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-DOS.zip) and extract all four executables into the same writable DOS directory. Developers can instead use the [source build instructions below](#build-from-source). Run
 
 ```dos
 REV88
@@ -156,7 +155,7 @@ For a portable reference, see the [DOS quick start](README.TXT).
 
 ## ELKS with W16
 
-Download the [ELKS/W16 ZIP](https://github.com/astrobleem/rev88/releases/download/v1.2.0/REV88-ELKS.zip) and extract `REVW16.EXE` to a writable ELKS directory as `revw16.exe`. Developers can instead build with `sh w16/build.sh` using Open Watcom v2.
+Download the [ELKS/W16 ZIP](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-ELKS.zip) and extract `REVW16.EXE` to a writable ELKS directory as `revw16.exe`. Developers can instead build with `sh w16/build.sh` using Open Watcom v2.
 With [W16](https://github.com/astrobleem/elks-w16) installed, run
 `w16 revw16.exe` from that directory. On a memory-constrained system, run
 `exec w16 revw16.exe` to release the waiting shell (you will return to login
@@ -169,7 +168,7 @@ The bench shares the DOS engine model, tuning controls, both timers,
 F7 camera and garage format. **Lean is the only W16 runtime distributed
 with REV/88.** Use the matching Nano-X server, then follow the
 [W16 key and setup guide](w16/PLAY.TXT). With the
-[sound-enabled Lean W16 update](https://github.com/astrobleem/rev88/releases/download/v1.2.0/W16LEAN.TAR),
+[sound-enabled Lean W16 update](https://github.com/astrobleem/rev88/releases/download/v1.3.0/W16LEAN.TAR),
 PC speaker audio starts automatically on ELKS kernels supporting the
 bounded sound sequencer. No separate audio helper is needed for PC speaker.
 Older W16 builds may remain silent unless configured for audio.
