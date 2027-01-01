@@ -131,13 +131,14 @@ garage can reuse its buffer. A DOS small-model build of REVGA uses
 about 10 KiB more disk space for the precomputed needle paths.
 
 W16 uses a single packed surface and rebuilds the clean region when smoky.
-It samples every other smoke map. The dashboard and wheel tables share
-one 14,696-byte slot through Win16 resources, with reads only at startup
-and on view changes. On ordinary W16 the GDI adapter groups
+It samples every other smoke map. The active Win16 resource holds
+14,656 bytes for the dashboard or 6,584 for the camera. F7 also
+loads one temporary resource at a time for backgrounds, wheel frames
+and exhaust. On ordinary W16 the GDI adapter groups
 2x2 camera pixels and leaves the instrument row at full detail. With the
 optional W16P4 server, the same EXE sends packed device indices at full
 camera resolution. It yields between completed strips on slow displays.
-The [Win16 guide](../w16/README.md#optional-full-detail-display) describes
+The [Win16 guide](../w16/README.md#developer-only-full-detail-display-experiment) describes
 the handshake and pixel comparison.
 
 ## Rebuild the art
@@ -219,7 +220,8 @@ done
 This compares the packed surfaces before display scaling. The W16 variant
 exercises the smaller frame set and portable decoder under DOS. The
 host tests in w16/check.sh also compare the ordinary byte arrays with
-the two Win16 resources, including repeated view changes and recovery.
+the Win16 resources across 45 saved frames. They also check repeated
+view changes and recovery.
 Check actual GDI presentation, file operations, sound and exit in an ELKS
 guest as described in [the W16 guide](../w16/README.md).
 
