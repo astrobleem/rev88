@@ -38,7 +38,7 @@ is still pending.
 
 ## Download and play
 
-[**Play REV/88 in your browser**](https://astrobleem.github.io/rev88/) - choose IBM XT (CGA and speaker) or Tandy 1000 (16-color TGA and PSG), with mobile touch controls.
+[**Play REV/88 in your browser**](https://astrobleem.github.io/rev88/) - choose IBM XT (CGA and speaker), Tandy 1000 (16-color TGA and PSG), or 386 + Sound Blaster (VGA with enhanced PCM). All three have mobile touch controls.
 
 [**REV/88 v1.3.0 release**](https://github.com/astrobleem/rev88/releases/tag/v1.3.0) · [**DOS ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-DOS.zip) · [**ELKS/W16 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-ELKS.zip) · [**Native PC-98 ZIP**](https://github.com/astrobleem/rev88/releases/download/v1.3.0/REV88-PC98.zip)
 
