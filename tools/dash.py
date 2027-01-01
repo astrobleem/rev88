@@ -243,9 +243,9 @@ def banks(image):
 
 
 def table(f, name, data):
-    # The compressed panels are only used at startup and page changes.
+    # Keep larger panel assets outside the near data segment.
     # Leave near heap space for the DOS runtime and garage file handles.
-    space = '__far ' if name in ('engine_panel', 'instruments', 'vehicle_panel') else ''
+    space = '__far ' if name in ('engine_panel', 'instruments', 'vehicle_panel', 'hands') else ''
     f.write(f'static const unsigned char {space}{name}[] = {{\n')
     for n in range(0,len(data),24):
         f.write(','.join(str(x) for x in data[n:n+24])+',\n')
@@ -296,6 +296,61 @@ def vehicle(f):
         text(182,y,title,7)
     table(f,'vehicle_panel',banks(packed(0,0,320,58)))
 
+def needle_path(tip):
+    """Run the DOS needle rasterizer once per angle at build time."""
+    dx, dy = tip[0]-160, tip[1]-119
+    ax, ay = abs(dx), abs(dy)
+    sx, sy = (1 if dx>=0 else -1), (1 if dy>=0 else -1)
+    wide = ax > ay
+    length = max(ax, ay)
+    x, y, error = 160, 119, length//2
+    points = []
+    for i in range(length+1):
+        if i > length//4:  # The center cap covers the inner quarter.
+            points.append((x, y))
+        if wide:
+            x += sx
+            error -= ay
+            if error < 0:
+                y += sy
+                error += ax
+        else:
+            y += sy
+            error -= ax
+            if error < 0:
+                x += sx
+                error += ay
+    xs, ys = zip(*points)
+    left, top = min(xs), min(ys)
+    w = max(xs) - left + 1 + (not wide)
+    h = max(ys) - top + 1 + wide
+    assert len(points) == (w if wide else h) and w < 128
+    result = bytearray([left, top, w if wide else w | 128, h])
+    for x, y in points:
+        offset = (y%4)*8192 + (y//4)*160 + x//2
+        assert offset < 32768
+        result.extend((offset & 255, (offset >> 8) | ((x & 1) << 7)))
+    return result
+
+
+def needles(f, vectors):
+    # Keep only the offset table in the 64 KiB near data segment.
+    # The other targets use their own row addressing and the short tips.
+    offsets, data = [], bytearray()
+    for tip in vectors:
+        offsets.append(len(data))
+        data.extend(needle_path(tip))
+    assert len(data) < 65536
+    f.write('#ifdef REV_FAST_PANEL\nstatic const unsigned hand_at[] = {\n')
+    for i in range(0, len(offsets), 16):
+        f.write(','.join(map(str,offsets[i:i+16]))+',\n')
+    f.write('};\n')
+    table(f, 'hands', data)
+    f.write('#else\n')
+    table(f, 'tips', [c for p in vectors for c in p])
+    f.write('#endif\n')
+
+
 def main():
     tuning()
     dash()
@@ -328,7 +383,7 @@ def main():
         f.write('};\nstatic const unsigned zone_index[] = {')
         f.write(','.join(map(str,offsets))+'};\n')
         vectors = [polar(-135+270*i/180,39) for i in range(181)]
-        table(f,'tips',[c for p in vectors for c in p])
+        needles(f, vectors)
         vehicle(f)
         digits(f,'clock_font',12,14,2,15)
         digits(f,'gear_font',22,24,4,14)

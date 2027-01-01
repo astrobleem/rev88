@@ -720,7 +720,8 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ibuild -DGUS_TEST \
 Run `python3 tests/panels.py` to check the banked dashboard, CAR panel,
 both F7 frame sets, the stop-lamp exposures and the ground under the tires.
 With DOSBox and Open Watcom configured, `sh tests/cga.sh` compares
-1,916 actual CGA frames and times three draw workloads. See the
+1,916 CGA camera frames and 594 dashboard and view-switch frames.
+It also times three drawing workloads. See the
 [CGA measurements](tools/PIPE.md#cga-measurements).
 
 Run `python3 tests/effects.py` to check the five synthesized PCM clips,

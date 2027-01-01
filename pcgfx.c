@@ -199,8 +199,14 @@ static const Byte *cloud;
 static Byte tint[256];
 static unsigned gap;
 static int last_gap;
-static Byte sill[2][(FEET-SEAM)/2][80];
-#define PAVEMENT(y) (sill[(y)&1][((y)-SEAM)>>1])
+/* The floor is only needed in flight. A 256-entry lookup can
+   combine two adjacent fog samples on the ground in the same RAM. */
+static union {
+    Byte air[2][(FEET-SEAM)/2][80];
+    unsigned mix[256][8];  /* At most 16 densities in either byte. */
+} scratch;
+static int masks_ready;
+#define PAVEMENT(y) (scratch.air[(y)&1][((y)-SEAM)>>1])
 static Byte top_rows[GA_TRAVEL][80],lip[GA_TRAVEL][80];
 static unsigned hot;
 static int flash;
@@ -294,17 +300,49 @@ void ga_cloud(const Byte *levels,const unsigned short *colors)
     }
     cloud=levels;
 }
+/* Each incoming pair stores densities in the high nibble of
+   consecutive bytes. Each combination names four 16-bit preserve
+   masks interleaved with their 16-bit replacement inks. Adjacent
+   density pairs then cover eight pixels across both CGA banks. */
+static void twin_masks(void);
+#pragma aux twin_masks = \
+    "mov di,offset scratch" "mov bx,offset tint" "mov cx,16" "cld" \
+    "outer: mov dx,16" "mov si,offset tint" \
+    "inner: mov al,[si]"   "mov ah,[bx]"   "mov [di],ax" \
+    "mov al,[si+1]" "mov ah,[bx+1]" "mov [di+2],ax" \
+    "mov al,[si+2]" "mov ah,[bx+2]" "mov [di+4],ax" \
+    "mov al,[si+3]" "mov ah,[bx+3]" "mov [di+6],ax" \
+    "mov al,[si+4]" "mov ah,[bx+4]" "mov [di+8],ax" \
+    "mov al,[si+5]" "mov ah,[bx+5]" "mov [di+10],ax" \
+    "mov al,[si+6]" "mov ah,[bx+6]" "mov [di+12],ax" \
+    "mov al,[si+7]" "mov ah,[bx+7]" "mov [di+14],ax" \
+    "add di,16" "add si,16" "dec dx" "jnz inner" "add bx,16" "loop outer" \
+    modify exact [ax bx cx dx si di]
+
+/* BP reads two densities per iteration. CH counts pairs, CL is
+   the shift from the high nibble to one of the 256 mask blocks.
+   The first clear pair can start a long run, especially at the
+   edge of a fading cloud. Copy four spans without any mask work.
+   Advance SI and DI only on the last span, then return to bank 0. */
 static void mist(Byte __far *dst,const Byte *src,const Byte *levels);
 #pragma aux mist = \
-    "push bp" "mov bp,bx" "xor bx,bx" "mov cx,80" "cld" \
-    "pix: mov bl,[bp]" "inc bp" "or bl,bl" "jz clear" \
-    "mov ax,word ptr [bx+tint+2]" "and al,[si+8192]" "or al,ah" "mov es:[di+8192],al" \
-    "mov ax,word ptr [bx+tint+4]" "and al,[si+80]" "or al,ah" "mov es:[di+80],al" \
-    "mov ax,word ptr [bx+tint+6]" "and al,[si+8272]" "or al,ah" "mov es:[di+8272],al" \
-    "mov ax,word ptr [bx+tint]" "and al,[si]" "or al,ah" "stosb" "inc si" "loop pix" "jmp short done" \
-    "clear: mov al,[si+8192]" "mov es:[di+8192],al" "mov al,[si+80]" "mov es:[di+80],al" \
-    "mov al,[si+8272]" "mov es:[di+8272],al" "movsb" "loop pix" "done: pop bp" \
-    parm [es di] [si] [bx] modify exact [ax bx cx si di]
+    "push bp" "mov bp,bx" "mov dx,offset scratch" "mov ch,40" "mov cl,4" "cld" \
+    "pix: mov bx,[bp]" "add bp,2" "or bx,bx" "jz clear" "shr bh,cl" "add bx,dx" \
+    "mov ax,[si+8192]" "and ax,word ptr [bx+4]" "or ax,word ptr [bx+6]" "mov es:[di+8192],ax" \
+    "mov ax,[si+80]" "and ax,word ptr [bx+8]" "or ax,word ptr [bx+10]" "mov es:[di+80],ax" \
+    "mov ax,[si+8272]" "and ax,word ptr [bx+12]" "or ax,word ptr [bx+14]" "mov es:[di+8272],ax" \
+    "lodsw" "and ax,word ptr [bx]" "or ax,word ptr [bx+2]" "stosw" "dec ch" "jnz pix" "jmp done" \
+    "clear: cmp ch,2" "jb single" "cmp word ptr [bp],0" "jne single" \
+    "push cx" "mov cl,2" "add bp,2" "sub ch,2" "jz copy_clear" \
+    "scan_more: cmp word ptr [bp],0" "jne copy_clear" "inc cl" "add bp,2" "dec ch" "jnz scan_more" \
+    "copy_clear: xor ch,ch" "mov ax,cx" "rep movsw" "sub si,ax" "sub si,ax" \
+    "sub di,ax" "sub di,ax" "mov cx,ax" "add si,80" "add di,80" "rep movsw" \
+    "sub si,ax" "sub si,ax" "sub di,ax" "sub di,ax" "mov cx,ax" "add si,8192" "add di,8192" "rep movsw" \
+    "sub si,ax" "sub si,ax" "sub di,ax" "sub di,ax" "mov cx,ax" "sub si,80" "sub di,80" "rep movsw" \
+    "sub si,8192" "sub di,8192" "pop cx" "sub ch,al" "jz done" "jmp pix" \
+    "single: mov ax,[si+8192]" "mov es:[di+8192],ax" "mov ax,[si+80]" "mov es:[di+80],ax" \
+    "mov ax,[si+8272]" "mov es:[di+8272],ax" "movsw" "dec ch" "jz done" "jmp pix" "done: pop bp" \
+    parm [es di] [si] [bx] modify exact [ax bx cx dx si di]
 
 /* Batch each bank separately. Odd air gaps swap the even and odd
    source banks, and moving data within one bank is always linear. */
@@ -382,6 +420,7 @@ void ga_flight(int altitude,const Byte *runs,unsigned len,
     if (altitude!=last_gap) ga_mark(0,0,320,FEET);
     gap=altitude;
     if (!altitude) { last_gap=0; return; }
+    masks_ready=0; /* Reclaim the fog table for the strip under the car. */
     /* Except at the two edges the asphalt is static. Decode it once,
        then only as a newly uncovered part of the wheel silhouette.
        The lowest moving chips may start at pair 48 (end 52) or 134. */
@@ -481,6 +520,10 @@ void ga_flush(void)
 {
     unsigned i,planes;
     if (cloud && !gap) {
+        if (!masks_ready) {
+            twin_masks();
+            masks_ready=1;
+        }
         for (i=0;i<27;i++)
             mist(vram+2880+i*160,car+2880+i*160,cloud+i*80);
     }

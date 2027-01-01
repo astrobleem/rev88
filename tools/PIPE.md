@@ -115,10 +115,20 @@ The CGA camera uses the same allocation for a two-bank four-color plate,
 tile densities, spans and color tables. After conversion it reuses the
 upper part of the packed drawing surface for the fast tread and rim
 exposures. Six exhaust patches sit beside the cold pipe and drum ribs.
-During AIR the source row changes at scanout. Only the strip at the
-bottom needs the silhouette and the newly visible road. The HUD and
-dashboard still use ordinary dirty rectangles. Leaving F7 restores
-the dashboard before the garage can reuse the buffer.
+The strip under the car serves two purposes. On the ground it holds
+256 pairs of smoke masks. Each lookup covers eight pixels on four
+scan lines. A clear run goes straight to video RAM. During AIR the
+source row changes at scanout and that same memory holds the exposed
+road and both tire silhouettes. Remaining haze uses the single-sample
+masks in flight. The table rebuilds the next time smoke needs it.
+
+REVGA also caches both row addresses for each step of the tire mark
+in the 16-color renderer's unused clip buffer. The dashboard groups
+sprite rows into one copy operation and uses needle positions baked
+by `tools/dash.py` at build time. Only changed digits and regions are
+sent to the adapter. Leaving F7 restores the dashboard before the
+garage can reuse its buffer. A DOS small-model build of REVGA uses
+about 10 KiB more disk space for the precomputed needle paths.
 
 W16 uses a single packed surface and rebuilds the clean region when smoky.
 It samples every other smoke map. The dashboard and wheel tables share
@@ -216,7 +226,7 @@ guest as described in [the W16 guide](../w16/README.md).
 ## CGA measurements
 
 With Open Watcom v2, Python 3 and DOSBox 0.74-3 installed, run
-`sh tests/cga.sh` on Linux. Allow 65 MB free. The script uses a separate
+`sh tests/cga.sh` on Linux. Allow 90 MB free. The script uses a separate
 directory under `build/` and prints its name. It runs the benchmark at
 2,000 fixed cycles, then checks the palette, bank order and dirty
 rectangles. For each of 1,916 frames, two DOS executables read all
@@ -224,6 +234,12 @@ rectangles. For each of 1,916 frames, two DOS executables read all
 converts the entire display. The other uses native CGA updates. The
 files must match exactly. The extra 1,600 stress frames combine skipped
 updates, extreme travel, brake changes, fading smoke, rollers and AIR.
+
+The other 594 frames sweep every reachable needle angle, roll digits
+over, change pages and switch between the dashboard and camera. A
+second build compiled with `REV_PANEL_REFERENCE` uses the ordinary
+glyph and needle routines with a full dashboard flush. The test
+compares both CGA banks after each draw.
 
 `bench.exe` runs on a DOS CGA machine without writing any files.
 Each pass times 120 draws after an initial untimed draw. Each measured
@@ -236,14 +252,14 @@ original `motor.h`. Use the same compiler, adapter and CPU for each run.
 
 | 120 draws, elapsed seconds | Preview b43c428 | F7 camera | Throughput |
 | --- | ---: | ---: | ---: |
-| Dashboard | 10.271 | 6.207 | 1.65× |
-| F7 driving | 73.874 | 13.292 | 5.56× |
-| F7 dense burnout | 179.221 | 30.374 | 5.90× |
+| Dashboard | 10.271 | 4.724 | 2.17× |
+| F7 driving | 73.874 | 12.194 | 6.06× |
+| F7 dense burnout | 179.221 | 22.080 | 8.12× |
 
 These are emulator measurements with the MartyPC 0.4.1 core,
 IBM 5160, 4.772727 MHz 8088, wait states on, 640 KiB, CGA and GLaBIOS.
 The DOS clock is coarse. A separate `REVGA /CGA /DEMO` run with the
-actual timer, input and speaker rendered 452 frames over 871 ticks,
+actual timer, input and speaker rendered 554 frames over 871 ticks,
 up from 261. Both reported zero late ticks and restored the timer.
 A real XT or a different emulator can differ. The 60 Hz engine
 update rate is independent of the number of display repaints.

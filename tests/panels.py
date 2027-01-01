@@ -42,6 +42,28 @@ def decode(data, lines=200):
     return b''.join(video[at:at+160] for at in rows)
 
 
+def check_needles():
+    # Scanline ownership, both color nibbles and the needle's rectangle
+    # must agree in every record read by REVGA's 8086 painter.
+    for i in range(181):
+        tip = dash.polar(-135 + 270*i/180, 39)
+        data = dash.needle_path(tip)
+        left, top, w, h = data[:4]
+        wide, w = not w & 128, w & 127
+        points = []
+        for lo, hi in zip(data[4::2], data[5::2]):
+            offset = lo + ((hi & 127) << 8)
+            bank, at = divmod(offset, 8192)
+            y, x = divmod(at, 160)
+            points.append((2*x + (hi>>7), 4*y + bank))
+        assert len(points) == (w if wide else h)
+        assert tip in points
+        for x,y in points:
+            assert 0 <= left <= x <= x + (not wide) < left+w <= 320
+            assert 0 <= top <= y <= y + wide < top+h <= 200
+        assert len({x if wide else y for x,y in points}) == len(points)
+
+
 def check_panels():
     dash.tuning()
     dash.dash()
@@ -242,6 +264,17 @@ def check_pipe(w16):
     assert next(vap, None) is None
     arc = tables['mark_arc']
     assert len(arc) == 512
+    # The fast CGA streak updates a conservative box about its midpoint.
+    # Check every wrapping 4- and 20-sample window against that box.
+    for n,rx,ry in ((4,1,4),(20,5,17)):
+        for tip in range(256):
+            c = 2*((tip-n//2+1) & 255)
+            assert 0 <= arc[c]-rx and arc[c]+rx < 160
+            assert 0 <= arc[c+1]-ry and arc[c+1]+ry+1 < 182
+            for i in range(n):
+                k = 2*((tip-i) & 255)
+                assert abs(arc[k]-arc[c]) <= rx
+                assert abs(arc[k+1]-arc[c+1]) <= ry
     for x, y in zip(arc[::2],arc[1::2]):
         assert x < 153 and y+1 < 180 and fixed(x,y)
         assert y+1 < 143 or x >= 108
@@ -260,6 +293,7 @@ def check_pipe(w16):
 
 if __name__ == '__main__':
     check_panels()
+    check_needles()
     check_pipe(False)
     check_pipe(True)
     print('Banked dashboard, CAR panel and F7 animation checks passed.')

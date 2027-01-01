@@ -89,7 +89,23 @@ static Byte __far *canvas(int y)
    instead of decompressing the entire car on every rebound. The first
    five rows hold suspension travel, the other eight are for AIR. */
 static int rise;
+#ifdef CGA_CAR
+/* Packed CGA shifts the body at scanout. The 16-color renderer's
+   clip rows can hold both bank addresses for a lap of the tire pen.
+   Repeat the last 19 samples so a full streak can wrap in one pass. */
+typedef struct {
+    Byte *a,*b;
+    Byte mask,ink;
+} Stroke;
+typedef char check_stroke_width[sizeof(Stroke)==6 ? 1 : -1];
+static union {
+    Stroke arc[256+19];
+    Byte clip[5+8][STRIDE];
+} overlay;
+#define clipped overlay.clip
+#else
 static Byte clipped[5+8][STRIDE];
+#endif
 
 static Byte __far *at_height(int y,int height)
 {
@@ -678,34 +694,59 @@ static int pos,length;
 #ifdef CGA_CAR
 /* The yellow stripe grazes the edge of the wheel well. Its rectangular
    bounds include a few fender pixels. Restore only the touched pairs. */
-static void cga_line(int x,int y,int i,int erase)
+static void trace_path(void)
 {
-    Byte *a=GA_ROW(y)+(x>>1),*b=GA_ROW(y+1)+(x>>1);
-    Byte ink=i<12 ? 0xaa : 0x55;
-    Byte mask=x&1 ? 0x0f : 0xf0;
-    if (erase) {
-        *a=(*a&~mask)|(saved[i][0]&mask);
-        *b=(*b&~mask)|(saved[i][1]&mask);
-    } else {
-        saved[i][0]=*a;
-        saved[i][1]=*b;
-        *a=(*a&~mask)|(ink&mask);
-        *b=(*b&~mask)|(ink&mask);
+    int i;
+    for(i=0;i<256+19;i++) {
+        Stroke *p=overlay.arc+i;
+        int k=2*((i-19)&255),x=mark_arc[k],y=mark_arc[k+1];
+        p->a=GA_ROW(y)+(x>>1);
+        p->b=GA_ROW(y+1)+(x>>1);
+        p->mask=x&1 ? 0x0f : 0xf0;
+        p->ink=p->mask&0xaa;
     }
 }
+
+/* Step away from the tip on restore. Paint from the tail back to the
+   tip, using the dim ink for samples 12..19. Adjacent samples overlap. */
+static void strike(Stroke *tip,int n,int erase);
+#pragma aux strike = \
+    "push bp" "or dx,dx" "jnz restore_mark" \
+    "mov ax,cx" "dec ax" "shl ax,1" "mov si,offset saved" "add si,ax" \
+    "sub bx,ax" "sub bx,ax" "sub bx,ax" \
+    "draw_mark: mov bp,[bx]" "mov di,[bx+2]" "mov dx,[bx+4]" \
+    "cmp cx,12" "jbe light" "xor dh,dl" "light: not dl" \
+    "mov al,[bp]" "mov ah,[di]" "mov [si],ax" \
+    "and al,dl" "or al,dh" "mov [bp],al" \
+    "and ah,dl" "or ah,dh" "mov [di],ah" \
+    "add bx,6" "sub si,2" "loop draw_mark" "jmp short done" \
+    "restore_mark: mov si,offset saved" "cld" \
+    "next_mark: mov bp,[bx]" "mov di,[bx+2]" "mov dl,[bx+4]" "mov dh,dl" "not dh" \
+    "lodsw" "and al,dl" "and ah,dl" "and [bp],dh" "or [bp],al" \
+    "and [di],dh" "or [di],ah" "sub bx,6" "loop next_mark" "done: pop bp" \
+    parm [bx] [cx] [dx] modify exact [ax bx cx dx si di]
+
 #endif
 
 static void paint_line(int erase)
 {
     int count,x0=160,x1=0,y0=200,y1=0;
+#ifdef CGA_CAR
+    if (native_cga) {
+        /* The arc's furthest sample from the middle is five pixel
+           pairs horizontally and 17 scan lines vertically (panels.py). */
+        int k=2*((pos-(length/2-1))&255);
+        int x=mark_arc[k],y=mark_arc[k+1];
+        strike(overlay.arc+19+pos,length,erase);
+        if (length==4) pipe_damage(2*x-2,y-4,6,10);
+        else pipe_damage(2*x-10,y-17,22,36);
+        return;
+    }
+#endif
     for (count=0;count<length;count++) {
         int i=erase ? count : length-1-count;
         int k=2*((pos-i)&255);
         int x=mark_arc[k],y=mark_arc[k+1]-rise;
-#ifdef CGA_CAR
-        if (native_cga) cga_line(x,y,i,erase);
-        else
-#endif
         {
             Byte __far *a=canvas(y)+x;
             Byte __far *b=canvas(y+1)+x;
@@ -1000,6 +1041,7 @@ void pipe_render(const Motor *m,int fresh,Byte __far *pixels,const unsigned *row
     if (native_cga && fresh) {
         ready=0;
         ga_rows_init(bench_store);
+        trace_path();
     }
 #endif
     if (fresh || rebuild_spans) wheel_runs();

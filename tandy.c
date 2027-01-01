@@ -17,6 +17,12 @@ static struct { lt_gfx_surface screen; } app;
 #include "synth.h"
 static lt_dos_app app = LT_DOS_APP_INITIALIZER;
 #endif
+/* REVGA uses four banks in a RAM segment based at offset zero.
+   PC-98 and W16 supply their own addresses. REV_PANEL_REFERENCE
+   keeps the ordinary painter for byte comparisons in tests/cga.sh. */
+#if defined(__WATCOMC__) && defined(PC_GRAPHICS) && !defined(REV_PC98) && !defined(REV_PANEL_REFERENCE)
+#define REV_FAST_PANEL
+#endif
 #ifdef REV_ART_BANKS
 #include "panel.h"
 #define SPRITE __far
@@ -35,7 +41,11 @@ static int rebuild, showing_pipe;
 #elif defined(PC_GRAPHICS)
 #include "pcgfx.h"
 #define DIRTY(x,y,w,h) ga_mark(x,y,w,h)
+#ifdef REV_PANEL_REFERENCE
+#define PRESENT() do { if (!showing_pipe) ga_mark(0,0,320,200); ga_flush(); } while (0)
+#else
 #define PRESENT() ga_flush()
+#endif
 #ifdef REV_PC98
 void voice(const Motor *m) { pc98_audio_frame(m,pc98_clock()); }
 #else
@@ -174,6 +184,42 @@ void panel_close(void)
 #endif
 }
 
+#ifdef REV_FAST_PANEL
+/* In the DOS graphics buffer each row starts one 8 KiB
+   bank past the last. On wrap advance to the next group of four. */
+static void sprite_rows(Byte __far *dst,const Byte *src,unsigned w,unsigned h);
+#pragma aux sprite_rows = \
+    "cld" "mov bx,2000h" "sub bx,ax" "cmp ax,4" "je rpm" \
+    "next: mov cx,ax" "shr cx,1" "rep movsw" "jnc even" "movsb" \
+    "even: add di,bx" "jns same" "add di,80a0h" "same: dec dx" "jnz next" "jmp short done" \
+    "rpm: movsw" "movsw" "add di,bx" "jns again" "add di,80a0h" "again: dec dx" "jnz rpm" "done:" \
+    parm [es di] [si] [ax] [dx] modify exact [si di bx cx dx]
+static void blit(int x,int y,int bytes,int h,const Byte *sprite,int index)
+{
+    DIRTY(x,y,bytes*2,h);
+    sprite_rows(video+row[y]+(x>>1),sprite+index*(bytes*h),bytes,h);
+}
+
+/* Five rows of a three-byte glyph. Four jumps between
+   video banks always return to the same bank one bank row down. */
+static void glyph(Byte __far *dst,const Byte *src,unsigned mask);
+#pragma aux glyph = \
+    "cld" "mov cx,4" \
+    "next: lodsw" "and ax,dx" "stosw" "lodsb" "and al,dl" "stosb" \
+    "add di,1ffdh" "jns same" "add di,80a0h" "same: loop next" \
+    "lodsw" "and ax,dx" "stosw" "lodsb" "and al,dl" "stosb" \
+    parm [es di] [si] [dx] modify exact [si di ax cx]
+static void label(int x,int y,const char *s,int ink)
+{
+    Byte __far *p=video+row[y]+(x>>1);
+    unsigned mask=ink*0x1111U;
+    DIRTY(x,y,6*strlen(s),5);
+    while (*s) {
+        glyph(p,typeface+(*s++-32)*15,mask);
+        p+=3;
+    }
+}
+#else
 #ifndef REV_ART_BANKS
 /* Near sprites are already packed. Keep the usual byte tail for
    odd-width gear glyphs. REP doesn't disturb the carry from SHR. */
@@ -217,6 +263,7 @@ static void label(int x, int y, const char *s, int ink)
         x+=6;
     }
 }
+#endif
 
 static void number(int x, int y, int n, int digits, int ink)
 {
@@ -448,6 +495,36 @@ static void tach(int rpm, int line)
     }
 }
 
+#ifdef REV_FAST_PANEL
+/* Each word carries a 15-bit offset and the pixel parity. Wide
+   needles use adjacent scan lines. Tall needles touch adjacent
+   pixels on one row. Ink 0xc00e selects the two nibbles of 0xec,
+   and zero erases them without changing neighboring pixels. */
+static void trace_needle(Byte __far *dst, const Byte __far *src, int n,int wide,int color);
+#pragma aux trace_needle = \
+    "push bp" "push ds" "mov ds,dx" "mov dx,ax" "cld" \
+    "or bx,bx" "jnz prep" "or dl,dl" "jz tall" "mov bl,0ech" "jmp short tall" \
+    "prep: xor bp,bp" "or dx,dx" "jz wide" "mov dx,0e0c0h" "mov bp,0e0ch" \
+    "wide: lodsw" "mov di,ax" "and di,7fffh" \
+    "test ah,80h" "jz left" \
+    "mov ax,bp" "mov bl,0f0h" "jmp short plot" \
+    "left: mov ax,dx" "mov bl,0fh" \
+    "plot: and es:[di],bl" "or es:[di],ah" "add di,2000h" "jns below" "add di,80a0h" \
+    "below: and es:[di],bl" "or es:[di],al" "dec cx" "jnz wide" "jmp short done" \
+    "tall: lodsw" "mov di,ax" "and di,7fffh" "test ah,80h" "jz both" \
+    "and byte ptr es:[di],0f0h" "or es:[di],dl" "and byte ptr es:[di+1],0fh" "or es:[di+1],dh" "jmp short next" \
+    "both: mov es:[di],bl" "next: loop tall" \
+    "done: pop ds" "pop bp" \
+    parm [es di] [dx si] [cx] [bx] [ax] modify exact [ax bx cx dx si di]
+static void needle(int index,int erase)
+{
+    const Byte __far *p=hands+hand_at[index];
+    int x=p[0],y=p[1],w=p[2]&127,h=p[3];
+    int wide=p[2]<128;
+    DIRTY(x,y,w,h);
+    trace_needle(video,p+4,wide ? w : h,wide,erase ? 0 : 0xc00e);
+}
+#else
 /* The face is black between the cap and the dial. Draw in the major
    axis with the bright edge on one side of the shaft. */
 static void shaft(unsigned pos, int x, Byte c)
@@ -494,6 +571,7 @@ static void needle(int index, int erase)
         }
     }
 }
+#endif
 
 /* 0..8500 rpm left to right, both traces share one vertical scale.
    Cache the two curves in RAM. A moving marker restores just the

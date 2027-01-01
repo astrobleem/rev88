@@ -48,3 +48,14 @@ for game in REF FAST; do
 done
 cmp REF.RAW FAST.RAW
 echo 'All 1,916 frames of native and reference CGA video memory agree.'
+
+# Repeat with the 16-color dashboard and full dirty area as reference.
+set -- "$root/tests/cgadash.c" "$root/tandy.c" "$root/speaker.c" "$root/timbre.c" "$@"
+compile panelref -dPC_GRAPHICS -dREV_PANEL_REFERENCE "$@"
+compile panel -dPC_GRAPHICS "$@"
+run 80000 -c 'panelref baseline.raw >base.txt' -c 'panel panel.raw >panel.txt'
+grep '594 dash frames' BASE.TXT
+grep '594 dash frames' PANEL.TXT
+test "$(wc -c <BASELINE.RAW)" -eq 9504000
+cmp BASELINE.RAW PANEL.RAW
+echo 'All 594 dashboard and view-switch frames agree.'
