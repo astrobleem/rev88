@@ -603,9 +603,12 @@ void motor_step(Motor *m, int keys)
         m->smoke=m->squat=m->heave=m->lift=m->air_ticks=m->clearance=0;
         accel = -2;
         if (engaged) {
-            if (m->final_drive==FINAL_DRIVE_STOCK)
-                accel += ((load / 8) * motor_gear_ratio(m,m->gear)) >> 7;
-            else accel+=(int)((long)(load/8)*motor_gear_ratio(m,m->gear)*m->final_drive /
+            if (m->final_drive==FINAL_DRIVE_STOCK) {
+                /* (1958 / 8) * 138 = 33672 on 4WIDE and CVT. Keep the
+                   product unsigned until the shift brings it below 264. */
+                unsigned drive8=(unsigned)load / 8U;
+                accel += (int)((drive8 * motor_gear_ratio(m,m->gear)) >> 7);
+            } else accel+=(int)((long)(load/8)*motor_gear_ratio(m,m->gear)*m->final_drive /
                               (128L*FINAL_DRIVE_STOCK));
             if (!drive) accel -= 8;
             if (m->cut) accel -= 20;

@@ -807,6 +807,15 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ibuild -DGUS_TEST \
 ./build/gustest
 ```
 
+On Linux with Open Watcom v2 and DOSBox-X on PATH, run
+`sh tests/quarter16.sh`. This runs the quarter test as a 16-bit DOS
+program with 8086 emulation. A 32-bit host can miss overflow in the
+stock-axle roller calculation. On a 120 × 120 mm Turbo Six set to
+700 Nm and 20 psi, both 4WIDE first and CVT at maximum reduction should
+add 257 shaft units at 4,800 rpm and 261 at peak torque in one tick.
+The test also checks a CVT ratio change across the signed limit,
+nonstock axles and full-throttle pulls from idle.
+
 Run `python3 tests/panels.py` to check the banked dashboard, CAR panel,
 both F7 frame sets, the stop-lamp exposures and the ground under the tires.
 With DOSBox and Open Watcom configured, `sh tests/cga.sh` compares

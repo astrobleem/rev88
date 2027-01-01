@@ -76,6 +76,81 @@ static void geometry(void)
     dimensions(m,500,1998," 2.00");
 }
 
+static void dyno_setup(Build *b,int box,int axle)
+{
+    Motor *m=&b->motor;
+    factory_build(2,b);
+    m->mass=0;
+    m->bore=m->stroke=120;
+    m->torque=700;
+    m->psi=20;
+    m->lag=0;
+    motor_geometry(m);
+    m->gearbox_type=box;
+    m->final_drive=axle;
+    motor_stage(m);
+}
+
+/* The original signed product wraps only with 16-bit int. Check the
+   fully spooled engine below the limiter, then accelerate from idle. */
+static void dyno_torque(void)
+{
+    static const struct {
+        int box, axle, rpm, shaft, load, ratio, delta;
+    } cases[]={
+        /* 1928 Nm reproduces the reported wrap. 1958 Nm is the peak. */
+        {BOX_MUSCLE,408,4800,2226,1928,138,257},
+        {BOX_CVT,   408,4800,2226,1928,138,257},
+        {BOX_MUSCLE,408,3920,1818,1958,138,261},
+        {BOX_CVT,   408,3920,1818,1958,138,261},
+        /* Sweep across the signed limit at 244 * 134 and 244 * 135. */
+        {BOX_CVT,   408,3920,1872,1958,134,253},
+        {BOX_CVT,   408,3920,1858,1958,135,255},
+        /* The nonstock axle path already scales with a long product. */
+        {BOX_MUSCLE,248,3920,2991,1958,138,157},
+        {BOX_CVT,   552,3920,1344,1958,138,353}
+    };
+    Build b;
+    Motor *m=&b.motor;
+    unsigned i;
+    int t,prev,peak;
+    for (i=0;i<sizeof(cases)/sizeof(cases[0]);i++) {
+        dyno_setup(&b,cases[i].box,cases[i].axle);
+        m->throttle=16;
+        m->boost=40;
+        m->rpm=cases[i].rpm;
+        m->shaft=m->wheel=cases[i].shaft;
+        /* The CVT raises reduction by one before applying torque. */
+        if (cases[i].ratio<CVT_MAX) m->cvt_ratio=cases[i].ratio-1;
+        assert(motor_curve(m,m->rpm,m->boost)==cases[i].load);
+        motor_step(m,GAS);
+        assert(m->gear==1 && motor_gear_ratio(m,1)==cases[i].ratio);
+        if (m->shaft-cases[i].shaft!=cases[i].delta) {
+            printf("%s at %d rpm: shaft delta %d, expected %d\n",
+                   motor_gearbox_name(m),cases[i].rpm,m->shaft-cases[i].shaft,
+                   cases[i].delta);
+            fflush(stdout);
+        }
+        assert(m->shaft-cases[i].shaft==cases[i].delta);
+        assert(m->wheel==m->shaft && !m->distance && !m->quarter);
+    }
+    /* With the wrap, both boxes oscillate below 60 mph indefinitely. */
+    for (i=0;i<2;i++) {
+        dyno_setup(&b,i ? BOX_CVT : BOX_MUSCLE,FINAL_DRIVE_STOCK);
+        peak=0;
+        for (t=0;t<23;t++) {
+            prev=m->shaft;
+            motor_step(m,GAS);
+            assert(m->shaft>=prev);
+            if (m->nm>peak) peak=m->nm;
+        }
+        assert(peak==1958 && !m->distance && !m->quarter);
+        if (i) assert(m->finished && m->cvt_ratio<CVT_MAX);
+        else assert(m->shaft==3246 && !m->finished);
+    }
+    puts("High-torque dyno checks passed for 4WIDE and CVT.");
+}
+
 static void travel(Motor *m,int speed,int n)
 {
     while (n--) {
@@ -191,6 +266,7 @@ int main(void)
 {
     int stock;
     geometry();
+    dyno_torque();
     clocks();
     stock=launch(BOX_AUTO,0);
     assert(launch(BOX_AUTO,1)<stock);
