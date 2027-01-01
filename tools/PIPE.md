@@ -132,7 +132,7 @@ about 10 KiB more disk space for the precomputed needle paths.
 
 W16 uses a single packed surface and rebuilds the clean region when smoky.
 It samples every other smoke map. The active Win16 resource holds
-14,656 bytes for the dashboard or 6,584 for the camera. F7 also
+13,606 bytes for the dashboard or 6,584 for the camera. F7 also
 loads one temporary resource at a time for backgrounds, wheel frames
 and exhaust. On ordinary W16 the GDI adapter groups
 2x2 camera pixels and leaves the instrument row at full detail. With the

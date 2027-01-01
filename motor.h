@@ -36,6 +36,15 @@ enum { BOX_STOCK, BOX_MUSCLE, BOX_RALLY, BOX_SPORT, BOX_TOURING, BOX_AUTO, BOX_C
 #define MAX_TIME 5999
 #define SIXTY_MPH 3284  /* road-equivalent units, rounded up from 3283.06176 */
 #define VEHICLE 2
+#define BORE_MIN 60
+#define BORE_MAX 120
+#define STROKE_MIN 50
+#define STROKE_MAX 120
+#define REF_BORE(family) ((family) ? 86 : 105)
+#define REF_STROKE(family) ((family) ? 86 : 95)
+#define ROAD_MAX 19000
+#define QUARTER_LINE 2954756UL /* 1320 feet in summed shaft units */
+#define TRAP_LINE    2807018UL /* last 66 feet begin at 1254 feet */
 
 /* Explicit engine layouts; zero preserves the legacy synthesizer. */
 enum { CONFIG_LEGACY, CONFIG_INLINE, CONFIG_V_CROSS, CONFIG_V_FLAT,
@@ -52,6 +61,8 @@ typedef struct {
     int state;      /* OFF, CRANK or RUN */
     int rpm, redline, idle;
     int cylinders, torque, flywheel;  /* count, Nm, kg */
+    int bore, stroke; /* mm. Zero pair selects the original family dimensions. */
+    int size_nm, size_rpm; /* cached corrections at the current torque setting */
     int metric;      /* Display preference, independent of saved tunes */
     int card;        /* 0 native audio, 1 card alone, 2 layered */
     /* Both in 4.08-equivalent shaft RPM, i.e. normalized road or tire
@@ -70,6 +81,9 @@ typedef struct {
     int mass, fraction;  /* kg, fractional shaft speed. Zero kg selects the bench. */
     int final_drive;    /* ratio in hundredths; reference 408 */
     int elapsed, finished, last, best;  /* 60 Hz ticks, -1 for void runs */
+    unsigned long distance, trap_start; /* shaft sum, entry time in 1/256 ticks */
+    int quarter, q_last, q_best; /* 60 Hz, negative voids a moving attempt */
+    int trap, last_trap, best_trap; /* normalized road speed, zero until finish */
     int throttle;   /* 0..16 */
     int brake, clutch, muted;   /* booleans */
     int cvt_ratio;   /* live CVT reduction x64; not stored in garage */
@@ -103,6 +117,12 @@ void motor_tune(Motor *m, int key);
 int motor_config_valid(int config, int cylinders);
 void motor_config_next(Motor *m);
 const char *motor_config_label(const Motor *m);
+int motor_bore(const Motor *m);
+int motor_stroke(const Motor *m);
+int motor_cc(const Motor *m, int count);
+void motor_liters(int cc, char s[6]);
+void motor_geometry(Motor *m);
+int road_speed(int rpm, int metric);
 int motor_speed(const Motor *m);
 int wheel_speed(const Motor *m);
 void motor_drive_text(int ratio, char s[5]);

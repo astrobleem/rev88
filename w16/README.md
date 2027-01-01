@@ -43,8 +43,8 @@ may require the wider API set of the main W16 package.
 
 Press **F4**, **4** for the Blown Big Block, then **V** for CAR. **T**
 stages at idle in first. Hold **S** and add **W** to spin the driven tire
-against the front brakes. Compare TIRES with ROAD. Release **S** while
-holding **W** to launch. Only road motion starts the 0–60 clock. This
+against the front brakes. Compare TIRE with ROAD. Release **S** while
+holding **W** to launch. Both clocks start on road motion. This
 test needs simultaneous held keys because braking cancels the **F** latch.
 
 **G** toggles traction control anywhere on the bench. Factory engines
@@ -58,7 +58,7 @@ short changes can fall between GDI repaints on slower systems. On CAR,
 tap **1** until the weight reads DYNO. Press **T**, **F7** and hold **W**.
 The tire and rollers turn together without a burnout. At high speeds
 the animation slows the apparent rotation so you can see it. Use the
-TIRES reading on CAR for the simulated speed.
+TIRE reading on CAR for the simulated speed.
 
 ## Build and check
 
@@ -122,7 +122,7 @@ W16SFX=/path/to/elks-w16 sh w16/check.sh
   from the engine state.
 * [packart.py](packart.py) moves the dashboard sprites and tach patches
   into one Win16 RCDATA resource. A second holds the tire, hub and drum.
-  The bench bank takes 14,656 bytes and the F7 bank takes 6,584 bytes.
+  The bench bank takes 13,606 bytes and the F7 bank takes 6,584 bytes.
   Only the active view's bank stays loaded. During animation, the guest
   loads one additional resource at a time for the background, rollers,
   tread, rim or exhaust. Keep the EXE available on disk. If a bank
@@ -170,6 +170,11 @@ check byte, and copies both files back to the output directory. Inspect
 the images for the named slot BB, metric units, the change of gear and
 the absence of tire smoke on the rollers. W16_EXEC=1 releases the login
 shell. See the conventional RAM test below to try a smaller memory map.
+
+Use `W16_SAVE=6` for a customized bore or a completed quarter. This
+checks the 53-byte record and its checksums. For the Twin Cam comparison
+in the main README, leave enough time for 16 **simulated** seconds before
+opening F2. Stock W16 can take substantially longer on a slow screen.
 
 To compare the full-detail idle picture, run the following commands from
 the repository root. The test reads the first frame of the portable

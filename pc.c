@@ -243,54 +243,114 @@ static void times(const Motor *m)
     }
 }
 
-/* Both speed fields use the selected units. Reuse the road speed when
-   the tires have grip to avoid a second long division on the 8088. */
+/* Compact CAR panel between the two timing rows. */
 static void vehicle(const Motor *m, int redraw, int speed)
 {
-    static int mass, grip, road, tire, metric, ratio, box;
+    static int mass,grip,road,tire,metric,ratio,box,bore,stroke,count;
+    int b=m->config==CONFIG_ROTARY ? 0 : motor_bore(m), t=motor_stroke(m);
     int wheel=m->wheel==m->shaft ? speed : wheel_speed(m);
+    char value[6];
     if (redraw) {
-        label(3,18,AQUA,"WEIGHT");
-        key(3,19,"1","-");
-        key(25,19,"2","+");
-        label(24,18,AQUA,"FD");
-        label(28,19,7,"3/4");
-        label(32,18,AQUA,"TRACTION");
-        key(32,19," G ","TC");
-        label(48,18,AQUA,"ROAD SPEED");
-        label(65,18,AQUA,"TIRE SPEED");
-        label(3,20,7,"5/6 BOX");
+        key(3,18,"1/2","KG");
+        key(16,18,"3/4","FD");
+        key(29,18,"5/6","BOX");
+        key(45,18,"G","TC");
+        label(54,18,AQUA,"ROAD");
+        label(64,18,AQUA,"TIRE");
+        key(3,19,"7/8","BORE");
+        key(20,19,"9/0","STROKE");
+        label(42,19,GREY,"X");
+        label(49,19,7,"CC");
+        label(54,19,GREY,"=");
+        label(62,19,AQUA,"CC");
+        label(66,19,GREY,"/");
+        label(74,19,GOLD,"L");
     }
     if (redraw || mass!=m->mass) {
-        char value[8]="0000 KG";
         mass=m->mass;
-        value[0]=(char)('0'+mass/1000);
-        if (value[0]=='0') value[0]=' ';
-        value[1]=(char)('0'+mass/100%10);
-        label(16,18,GOLD,mass ? value : "   DYNO");
-        rule(7,19,17,3);
-        CELL(7+(mass ? (mass/100-4)*16/26 : 0),19)=INK(GOLD)|219;
+        if (mass) field(10,18,4,mass,WHITE);
+        else label(10,18,GOLD,"DYNO");
     }
     if (redraw || box!=m->gearbox_type) {
         box=m->gearbox_type;
-        label(11,20,GOLD,motor_gearbox_name(m));
+        label(37,18,GOLD,motor_gearbox_name(m));
     }
     if (redraw || ratio!=m->final_drive) {
-        char value[5];
         motor_drive_text(ratio=m->final_drive,value);
-        label(27,18,GOLD,value);
+        label(23,18,WHITE,value);
     }
     if (redraw || grip!=m->grip) {
         grip=m->grip;
-        label(39,19,grip==TRACTION ? 10 : GOLD,grip==TRACTION ? "ON " : "OFF");
+        label(50,18,grip==TRACTION ? 10 : GOLD,grip==TRACTION ? "ON " : "OFF");
     }
     if (redraw || metric!=m->metric) {
         metric=m->metric;
-        label(52,19,7,metric ? "KM/H" : "MPH ");
-        label(69,19,7,metric ? "KM/H" : "MPH ");
+        label(73,18,7,metric ? "KM/H" : "MPH ");
     }
-    if (redraw || road!=speed) field(48,19,3,road=speed,WHITE);
-    if (redraw || tire!=wheel) field(65,19,3,tire=wheel,GOLD);
+    if (redraw || road!=speed) field(59,18,3,road=speed,WHITE);
+    if (redraw || tire!=wheel) field(69,18,3,tire=wheel,GOLD);
+    if (redraw || bore!=b || stroke!=t || count!=m->cylinders) {
+        int cc=motor_cc(m,m->cylinders);
+        bore=b; stroke=t; count=m->cylinders;
+        if (bore) {
+            label(15,19,7,"MM");
+            label(34,19,7,"MM");
+            field(12,19,3,bore,WHITE);
+            field(31,19,3,stroke,WHITE);
+        } else {
+            label(12,19,GREY,"N/A  ");
+            label(31,19,GREY,"N/A  ");
+        }
+        field(39,19,2,count,WHITE);
+        field(44,19,4,motor_cc(m,1),WHITE);
+        field(56,19,5,cc,GOLD);
+        motor_liters(cc,value);
+        label(68,19,GOLD,value);
+    }
+}
+
+static void quarter_times(const Motor *m)
+{
+    static int run,last,best,trap,pb,done,stand,metric;
+    int redraw=last_page<0;
+    int velocity=m->trap ? m->trap : m->last_trap;
+    char value[6];
+    if (redraw) {
+        label(3,20,AQUA,"1/4 MI");
+        label(18,20,7,"LAST");
+        label(30,20,GOLD,"BEST");
+        label(42,20,AQUA,"TRAP");
+        label(58,20,GOLD,"PB");
+    }
+    if (redraw || metric!=m->metric) {
+        metric=m->metric;
+        label(51,20,7,metric ? "KM/H" : "MPH ");
+        label(65,20,7,metric ? "KM/H" : "MPH ");
+        trap=pb=-1;
+    }
+    if (redraw || run!=m->quarter || done!=m->trap || stand!=!m->mass) {
+        done=m->trap; stand=!m->mass;
+        track_time(run=m->quarter,value);
+        label(10,20,m->trap ? 10 : WHITE,!m->mass ? " OFF " : run<0 ? "RETRY" : value);
+    }
+    if (redraw || last!=m->q_last) {
+        track_time(last=m->q_last,value);
+        label(23,20,WHITE,value);
+    }
+    if (redraw || best!=m->q_best) {
+        track_time(best=m->q_best,value);
+        label(35,20,GOLD,value);
+    }
+    if (trap!=velocity) {
+        trap=velocity;
+        if (trap) field(47,20,3,road_speed(trap,metric),WHITE);
+        else label(47,20,GREY,"---");
+    }
+    if (pb!=m->best_trap) {
+        pb=m->best_trap;
+        if (pb) field(61,20,3,road_speed(pb,metric),GOLD);
+        else label(61,20,GREY,"---");
+    }
 }
 
 static void controls(const Motor *m, int speed)
@@ -300,10 +360,11 @@ static void controls(const Motor *m, int speed)
     int rotating=m->config==CONFIG_ROTARY;
     if (rotor!=rotating) { rotor=rotating; setting[0]=-1; }
     times(m);
+    quarter_times(m);
     if (redraw) {
         int y;
         if (last_page==VEHICLE || m->page==VEHICLE) {
-            for (y=18;y<=20;y++) {
+            for (y=18;y<=19;y++) {
                 int x;
                 for (x=3;x<77;x++) CELL(x,y)=INK(7)|32;
             }
@@ -425,7 +486,7 @@ void panel_draw(const Motor *m)
         int layout=m->engine+4*m->config+
                    (m->config==CONFIG_V_FLAT && m->cylinders==8 ? 32 : 0);
         if (layout!=last_engine) {
-            label(21,1,GOLD,motor_config_label(m));
+            label(20,1,GOLD,motor_config_label(m));
             last_engine=layout;
         }
     }

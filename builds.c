@@ -58,7 +58,11 @@ enum {
     CONFIG_INDEX = DRIVE_INDEX + 1,
     RECORD4 = RECORD + 2,
     BOX_INDEX = CONFIG_INDEX + 1,
-    RECORD5 = RECORD4 + 1
+    RECORD5 = RECORD4 + 1,
+    BORE_INDEX = BOX_INDEX + 1,
+    STROKE_INDEX = BORE_INDEX + 1,
+    QUARTER_INDEX = STROKE_INDEX + 1,
+    TRAP_INDEX = QUARTER_INDEX + 2
 };
 
 /* Keep default-weight builds without a time readable on older releases.
@@ -67,11 +71,14 @@ enum {
    Version 4 appends the final drive and engine configuration byte
    before the two checksums. Emit v4 only for nondefault extensions;
    keep old bytes canonical for legacy and stock-ratio tunes.
-   Version 5 appends a non-stock gearbox byte; v4 stays exact. */
+   Version 5 appends a non-stock gearbox byte.
+   Version 6 adds bore, stroke, and two little endian words for the
+   best quarter and that run's trap speed. Never store a partial run.
+   Keep the older encoding when no new fields are needed. */
 static int record_size(const Byte *data)
 {
     return data[5]==1 ? LEGACY : data[5]==4 ? RECORD4 :
-           data[5]==5 ? RECORD5 : RECORD;
+           data[5]==5 ? RECORD5 : data[5]==6 ? MAX_BUILD_BYTES : RECORD;
 }
 
 int build_character(int c)
@@ -82,8 +89,10 @@ int build_character(int c)
 
 static int pack(const Build *b, Byte *data)
 {
+    const Motor *m=&b->motor;
+    int geometry=m->bore || m->stroke;
     int i, v, check, config=0, extended, nonblank = 0, sum = 0, rolling = 0;
-    memset(data, 0, RECORD5);
+    memset(data, 0, MAX_BUILD_BYTES);
     memcpy(data, header, sizeof(header));
     for (i = 0; i < NAME_LENGTH && b->name[i]; ++i) {
         if (!build_character(b->name[i])) return BUILD_BAD;
@@ -108,7 +117,16 @@ static int pack(const Build *b, Byte *data)
 #endif
     if (b->motor.gearbox_type<BOX_STOCK || b->motor.gearbox_type>GEARBOX_MAX)
         return BUILD_BAD;
-    extended=b->motor.final_drive!=FINAL_DRIVE_STOCK || config || b->motor.gearbox_type;
+    if (geometry && (m->bore<BORE_MIN || m->bore>BORE_MAX ||
+        m->stroke<STROKE_MIN || m->stroke>STROKE_MAX ||
+        (m->bore==REF_BORE(m->engine) && m->stroke==REF_STROKE(m->engine))))
+        return BUILD_BAD;
+    if (m->q_best<0 || m->q_best>MAX_TIME || m->best_trap<0 ||
+        m->best_trap>ROAD_MAX || (!m->q_best)!=(!m->best_trap) ||
+        (m->q_best && (!m->mass || (unsigned long)m->q_best*ROAD_MAX<QUARTER_LINE)))
+        return BUILD_BAD;
+    extended=m->final_drive!=FINAL_DRIVE_STOCK || config || m->gearbox_type ||
+             geometry || m->q_best;
     if (extended || b->motor.mass!=STOCK_KG || b->motor.best || b->motor.grip) {
         int kg=b->motor.mass, time=b->motor.best;
         if ((kg && (kg<500 || kg>3000 || kg%100)) || time<0 || time>MAX_TIME)
@@ -121,7 +139,16 @@ static int pack(const Build *b, Byte *data)
     if (extended) {
         data[DRIVE_INDEX]=(Byte)((b->motor.final_drive-FINAL_DRIVE_MIN)/FINAL_DRIVE_STEP);
         data[CONFIG_INDEX]=(Byte)config;
-        if (b->motor.gearbox_type) data[BOX_INDEX]=(Byte)b->motor.gearbox_type;
+        data[BOX_INDEX]=(Byte)m->gearbox_type;
+        if (geometry || m->q_best) {
+            data[5]=6;
+            data[BORE_INDEX]=(Byte)m->bore;
+            data[STROKE_INDEX]=(Byte)m->stroke;
+            data[QUARTER_INDEX]=(Byte)m->q_best;
+            data[QUARTER_INDEX+1]=(Byte)(m->q_best>>8);
+            data[TRAP_INDEX]=(Byte)m->best_trap;
+            data[TRAP_INDEX+1]=(Byte)(m->best_trap>>8);
+        }
     }
     check=record_size(data)-2;
     for (i = 0; i < check; ++i) {
@@ -137,8 +164,8 @@ static int read_record(const char *path, Byte *data)
 {
 #ifdef REV_W16
     int n, rc;
-    memset(data,0,RECORD5);
-    rc=storage_read(path,data,RECORD5,&n);
+    memset(data,0,MAX_BUILD_BYTES);
+    rc=storage_read(path,data,MAX_BUILD_BYTES,&n);
     if (rc) return rc;
     return n==record_size(data) ? BUILD_OK : BUILD_BAD;
 #else
@@ -146,8 +173,8 @@ static int read_record(const char *path, Byte *data)
     size_t n;
     int rc;
     if (!fp) return errno == ENOENT ? BUILD_EMPTY : BUILD_IO;
-    memset(data,0,RECORD5);
-    n=fread(data,1,RECORD5,fp);
+    memset(data,0,MAX_BUILD_BYTES);
+    n=fread(data,1,MAX_BUILD_BYTES,fp);
     rc = n == (size_t)record_size(data) && getc(fp) == EOF
         ? BUILD_OK : BUILD_BAD;
     if (ferror(fp)) rc = BUILD_IO;
@@ -159,7 +186,7 @@ static int read_record(const char *path, Byte *data)
 int build_read(int slot, Build *out)
 {
     char path[] = "REV88-1.ENG";
-    Byte data[RECORD5], canonical[RECORD5];
+    Byte data[MAX_BUILD_BYTES], canonical[MAX_BUILD_BYTES];
     Build b;
     int i, rc, v;
     if (slot < 1 || slot > SLOT_COUNT || !out) return BUILD_BAD;
@@ -177,13 +204,13 @@ int build_read(int slot, Build *out)
         v = s->min + v * s->step;
         memcpy((Byte *)&b.motor + s->offset, &v, sizeof(v));
     }
-    if (data[5]==2 || data[5]==3 || data[5]==4 || data[5]==5) {
+    if (data[5]>=2 && data[5]<=6) {
         if (data[EXTRA+2] > (MAX_TIME>>8)) return BUILD_BAD;
         b.motor.grip=data[EXTRA]>>5;
         b.motor.mass=(data[EXTRA]&31)*100;
         b.motor.best=data[EXTRA+1]+(data[EXTRA+2]<<8);
     }
-    if (data[5]==4 || data[5]==5) {
+    if (data[5]>=4 && data[5]<=6) {
         if (data[DRIVE_INDEX]>(FINAL_DRIVE_MAX-FINAL_DRIVE_MIN)/FINAL_DRIVE_STEP)
             return BUILD_BAD;
         b.motor.final_drive=FINAL_DRIVE_MIN+(int)data[DRIVE_INDEX]*FINAL_DRIVE_STEP;
@@ -194,12 +221,21 @@ int build_read(int slot, Build *out)
         if (data[CONFIG_INDEX]) return BUILD_BAD;
 #endif
     }
-    if (data[5]==5) {
+    if (data[5]==5 || data[5]==6) {
         if (data[BOX_INDEX]>GEARBOX_MAX) return BUILD_BAD;
         b.motor.gearbox_type=data[BOX_INDEX];
     }
+    if (data[5]==6) {
+        if (data[QUARTER_INDEX+1]>(MAX_TIME>>8) || data[TRAP_INDEX+1]>(ROAD_MAX>>8))
+            return BUILD_BAD;
+        b.motor.bore=data[BORE_INDEX];
+        b.motor.stroke=data[STROKE_INDEX];
+        b.motor.q_best=data[QUARTER_INDEX]+(data[QUARTER_INDEX+1]<<8);
+        b.motor.best_trap=data[TRAP_INDEX]+(data[TRAP_INDEX+1]<<8);
+    }
     /* Re-encoding checks the signature, version, name padding and sums. */
-    if (pack(&b, canonical) || memcmp(data, canonical, RECORD5)) return BUILD_BAD;
+    if (pack(&b, canonical) || memcmp(data, canonical, MAX_BUILD_BYTES)) return BUILD_BAD;
+    motor_geometry(&b.motor);
     *out = b;
     return BUILD_OK;
 }
@@ -207,11 +243,11 @@ int build_read(int slot, Build *out)
 #ifndef REV_W16
 static int matches(const char *path, const Byte *expected)
 {
-    Byte data[RECORD5];
+    Byte data[MAX_BUILD_BYTES];
     int rc = read_record(path, data);
     if (rc == BUILD_IO) return rc;
     if (!expected) return rc == BUILD_EMPTY ? BUILD_OK : BUILD_CHANGED;
-    return rc == BUILD_OK && !memcmp(data, expected, RECORD5)
+    return rc == BUILD_OK && !memcmp(data, expected, MAX_BUILD_BYTES)
         ? BUILD_OK : BUILD_CHANGED;
 }
 
@@ -233,7 +269,7 @@ static int move_new(const char *from, const char *to)
 int build_write(int slot, const Build *new_build, const Build *previous)
 {
     char path[] = "REV88-1.ENG", tmp[] = "REV88-1.TMP", bak[] = "REV88-1.BAK";
-    Byte data[RECORD5], old[RECORD5];
+    Byte data[MAX_BUILD_BYTES], old[MAX_BUILD_BYTES];
 #ifndef REV_W16
     int fd, rc, length;
 #ifdef __DOS__

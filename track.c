@@ -2,19 +2,65 @@
    foreground drawing speed, BIOS time or audio output. */
 #include "motor.h"
 
-/* A completed time remains visible until the next attempt. */
+/* Each timer can finish first. A slow car can cover the quarter
+   without reaching 60 mph. A completed run survives braking. */
+static void restart_quarter(Motor *m)
+{
+    if (m->trap) {
+        m->q_last=m->quarter;
+        m->last_trap=m->trap;
+    }
+    m->distance=m->trap_start=0;
+    m->quarter=m->trap=0;
+}
+
 void track_reset(Motor *m)
 {
     if (m->finished) m->last=m->elapsed;
     m->finished=m->elapsed=0;
+    restart_quarter(m);
     m->road_phase=m->oval_travel=m->oval_pos=0;
 }
 
 void track_edit(Motor *m)
 {
     if (m->finished) m->last=m->elapsed;
-    m->finished=m->best=0;
-    m->elapsed=m->shaft ? -1 : 0;
+    restart_quarter(m);
+    m->finished=m->best=m->q_best=m->best_trap=0;
+    m->quarter=m->elapsed=m->shaft ? -1 : 0;
+}
+
+/* Crossing time in 1/256 ticks. At most two long divides per line,
+   never per tick. Distance is integrated from the same end-of-tick
+   shaft samples as the dashboard oval, at 122.4 * 60 units per metre. */
+static unsigned long crossing(const Motor *m,unsigned long line)
+{
+    return ((unsigned long)m->quarter<<8) -
+           (((m->distance-line)<<8)+(unsigned)m->shaft/2)/(unsigned)m->shaft;
+}
+
+static void quarter_step(Motor *m)
+{
+    if (!m->mass || m->trap || m->quarter<0) return;
+    if (m->quarter==MAX_TIME) {
+        m->quarter=-1;
+        return;
+    }
+    ++m->quarter;
+    m->distance+=(unsigned)m->shaft;
+    if (m->distance<TRAP_LINE) return;
+    if (!m->trap_start) m->trap_start=crossing(m,TRAP_LINE);
+    if (m->distance>=QUARTER_LINE) {
+        /* Speed through the final 66 feet. The two fractional
+           crossings remove the bias of rounding each to a full tick. */
+        unsigned long dt=crossing(m,QUARTER_LINE)-m->trap_start;
+        int v=(int)((((QUARTER_LINE-TRAP_LINE)<<8)+dt/2)/dt);
+        m->trap=v>ROAD_MAX ? ROAD_MAX : v;
+        if (!m->q_best || m->quarter<m->q_best) {
+            m->q_best=m->quarter;
+            m->best_trap=m->trap;
+        }
+    }
 }
 
 void track_step(Motor *m, int before)
@@ -33,13 +79,16 @@ void track_step(Motor *m, int before)
         }
     }
     if (!m->shaft) {
+        if (!m->trap && m->quarter) restart_quarter(m);
         if (!m->finished) m->elapsed=0;
         return;
     }
     if (!before) {
         if (m->finished) m->last=m->elapsed;
         m->finished=m->elapsed=0;
+        restart_quarter(m);
     }
+    quarter_step(m);
     if (m->finished || m->elapsed<0) return;
     if (m->elapsed == MAX_TIME) {
         m->elapsed=-1;

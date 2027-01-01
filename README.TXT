@@ -157,25 +157,42 @@ TRY A TIMED RUN
 3. Press T again. Your last result moves to LAST. Press 1
    four times to take the car from 1400 kg to 1000 kg.
    Tap F and compare. Expect 6.68 s. Key 2 adds weight.
-4. Use F2 to save your build with its BEST time. Saving is
+4. Use F2 to save both BEST times and trap speed. Saving is
    manual. Use F3 to bring the tune and its record back.
 
-The number at the foot of the graphics dash is the same
-clock. It works on every page. It always targets 60 MPH,
-even with KM/H selected. Times use 60 Hz ticks rounded to
-hundredths. No time is recorded for a neutral blip. A full
-stop rearms the clock. T also clears any throttle latch.
+TRY A QUARTER MILE
+------------------
+Start fresh with F4, 3. On CAR, press 6 five times for 6AUTO
+and G for TC ON. Keep 1400 kg and a 4.08 final drive.
+Press T, then F. At 86 x 86 mm the Twin Cam takes 7.70 s to
+60 MPH and runs the quarter in 15.90 s at 100 MPH.
 
-Changing weight, gearbox, final drive, traction control or engine performance
-clears BEST and voids a moving attempt. LAST keeps your
-previous finish. RETRY also appears after 99.98 s. Press T
-or come to a full stop. Changing sound, units or the F7
-cutaway leaves the clock alone.
+Press T. Tap 8 four times and 0 six times. This gives you
+90 x 92 mm, 2341 cc or 2.34 L. Press F again. Look for
+7.03 s to 60 MPH and 15.32 s at 102 MPH for the quarter.
+
+Both clocks count road motion on every page, including F7.
+The graphics footer shows 0-60 until the quarter is done.
+CAR keeps both visible. The finish lines stay at 60 MPH and
+1320 feet even with KM/H selected. Times use 60 Hz ticks
+rounded to hundredths. A slow tune can finish the quarter
+before hitting 60. DYNO keeps roller 0-60 only.
+
+TRAP is average speed through the last 66 feet of the last
+completed quarter. PB shows that speed for your quickest
+quarter. U switches speed units. Stage with T to move both
+finishes to LAST, rearm and clear the throttle latch. A full
+stop also rearms the clocks. ERR or RETRY means stage again.
+Each clock tops out at 99.98 s.
+
+Changing weight, gearing, TC or engine performance clears
+both bests and voids a moving attempt. LAST keeps your
+previous finishes. Sound, units and F7 leave timing alone.
 
 WHEELSPIN AND TRACTION CONTROL
 ------------------------------
 V       Switch between CAR and ENGINE. CAR shows road and
-        tire speed. TIRES exceeds ROAD when the tire slips.
+        tire speed. TIRE exceeds ROAD when the tire slips.
 1 / 2   On CAR, remove / add 100 kg. Range 500-3000 kg.
         One step below 500 selects the unloaded DYNO roller.
 3 / 4   On CAR, lower / raise final-drive ratio by 0.04.
@@ -189,6 +206,14 @@ V       Switch between CAR and ENGINE. CAR shows road and
         brakes back to first. T stages it in drive.
         CVT continuously adjusts reduction, without stepped
         shifts. E selects drive and T stages in drive.
+7 / 8   On CAR, reduce / increase bore by 1 mm (60-120).
+9 / 0   On CAR, reduce / increase stroke by 1 mm (50-120).
+        Read total cc, liters and cc per cylinder. Pushrod
+        starts at 105 x 95 mm, the other piston families at
+        86 x 86 mm. Twin Rotor has two fixed 654 cc rotors.
+        More displacement adds torque with diminishing gains.
+        Longer stroke brings the peak down the rev range.
+        The torque knob rates the stock-size engine.
 G       Toggle traction control from anywhere on the bench.
         Factory builds start with TC off. TC limits torque
         to keep the tires gripping.
@@ -214,7 +239,7 @@ exhaust pops can light it up even in neutral. Under load,
 the rear settles. Sustained wheelspin above about 8 MPH of
 slip makes smoke at the contact patch. It clears as you
 regain grip. Wheel animation slows for visibility at speed.
-Use the TIRES reading on CAR to measure it.
+Use the TIRE reading on CAR to measure it.
 
 Watch the pavement below the tire. It moves with road speed
 and stays put during a burnout at zero MPH. Press S at speed.
@@ -258,7 +283,8 @@ Press Y to confirm replacement. N or Esc cancels.
 
 The bench pauses in these menus. Loading starts in neutral
 with the throttle off. The engine, weight, final drive,
-TC setting, best time, boost, limiter, pops and P mix return.
+TC setting, bore, stroke, both best times and the matching
+trap speed, boost, limiter, pops and P mix return.
 Units, card output, mute and /TWIN stay local. Factory builds
 keep your P mix and start at 1400 kg, 4.08, with no record.
 
@@ -292,7 +318,7 @@ models the pitch and envelope, not a measured acoustic
 recording, and retains the 8500 RPM maximum.
 
 The garage shows induction, weight in kg, estimated peak HP
-and NM, and the best 0-60 time. ON BENCH shows your current
+and NM, and both best times. ON BENCH shows your current
 tune. All eight save slots are yours.
 
 SAVE FILES
@@ -310,7 +336,10 @@ on street tires. The DYNO roller keeps its old BEST. A tune
 with nondefault final drive or engine configuration uses a
 46-byte version 4 record. Stock legacy tunes retain older
 canonical records. Nonstock gearboxes use a 47-byte version
-5 record. Keep a copy when trying older releases.
+5 record. Versions 1-5 load with stock bore and stroke.
+Custom dimensions or a quarter record use 53-byte version 6.
+Older programs cannot load v6. Save in a new slot if you
+still play an older version.
 
 Allow one free cluster for a temporary file when saving.
 Bad files are marked invalid and cannot be overwritten in

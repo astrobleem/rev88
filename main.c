@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "lt_tick_dos.h"
 #include "lt_keys_dos.h"
@@ -103,6 +104,25 @@ static void tick(void *unused)
         native_quiet=0;
     }
     ++frame;
+}
+
+/* Keep the 8088 small-model code segment free for the simulation.
+   These exit diagnostics only need unsigned decimal and 3-digit hex. */
+static void report(const char *text, unsigned long value)
+{
+    char buf[12];
+    fputs(text,stdout);
+    fputs(ultoa(value,buf,10),stdout);
+}
+
+static void report_port(const char *text, unsigned port)
+{
+    static const char hex[]="0123456789ABCDEF";
+    fputs(text,stdout);
+    putchar(hex[(port>>8)&15]);
+    putchar(hex[(port>>4)&15]);
+    putchar(hex[port&15]);
+    puts("h.");
 }
 
 int main(int argc, char **argv)
@@ -264,16 +284,23 @@ int main(int argc, char **argv)
     if (sound) {
         if (sound==ULTRASOUND) puts(active ? "Gravis UltraSound GF1 active." :
             "GUS unavailable. Check ULTRASND and card RAM. Used native sound.");
-        else if (active==MIND_SCAPE) printf("Mindscape Music Board at %03Xh.\n",port);
-        else if (active==GAME_BLASTER) printf("CMS / Game Blaster at %03Xh.\n",port);
+        else if (active==MIND_SCAPE) report_port("Mindscape Music Board at ",port);
+        else if (active==GAME_BLASTER) report_port("CMS / Game Blaster at ",port);
         else if (!active) puts("OPL not detected. Used native sound.");
         else if (active==FM_ONLY) puts("FM only. Digital effects inactive.");
-        else if (demo) printf("Sound Blaster FM + 8-bit DSP   samples %u\n",card_samples());
+        else if (demo) {
+            report("Sound Blaster FM + 8-bit DSP   samples ",card_samples());
+            putchar('\n');
+        }
         else puts("Sound Blaster FM + 8-bit DSP active.");
     }
-    if (demo)
-        printf("REV 88   ticks %u  frames %u  late %lu  restored %d\n",
-               frame, frames, late, ok);
+    if (demo) {
+        report("REV 88   ticks ",frame);
+        report("  frames ",frames);
+        report("  late ",late);
+        report("  restored ",ok);
+        putchar('\n');
+    }
     if (!ok) puts("REV 88   Timer, keyboard or audio service error.");
     return !ok;
 }

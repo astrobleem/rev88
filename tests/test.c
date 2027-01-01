@@ -32,7 +32,7 @@ static void step(Motor *m, int keys, int n)
         assert(!m->tc || (m->grip==TRACTION && m->wheel==m->shaft));
         assert(m->throttle >= 0 && m->throttle <= 16);
         assert(m->boost >= 0 && m->boost <= 40);
-        assert(m->nm >= 0 && m->nm <= 1524);
+        assert(m->nm >= 0 && m->nm <= (m->size_nm>0 ? 1958 : 1524));
         assert(m->hp == motor_power(m->rpm,m->nm));
         for (j=0; j<2; ++j) {
             assert(bytes[j]<=11);
@@ -213,7 +213,7 @@ int main(void)
     for (i=0;i<2500;++i) {
         seed=(seed * 1664525UL + 1013904223UL) & 0xffffffffUL;
         if (!(i%100)) motor_grip(&m,m.grip==STREET ? TRACTION : STREET);
-        m.page=i&1;
+        m.page=i%3;
         motor_tune(&m,(int)((seed>>16)%15));
         step(&m,(int)(seed>>18) & ((i%7)?31:16383),16);
     }

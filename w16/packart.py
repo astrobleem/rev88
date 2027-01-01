@@ -9,7 +9,7 @@ import re
 import struct
 
 PANEL = ("engine_panel", "instruments", "knob", "track", "points", "tips",
-         "vehicle_panel", "clock_font", "gear_font", "rpm_font")
+         "vehicle_panel", "gear_font", "rpm_font")
 WHEEL = ("pipe_top", "pipe_bottom", "pipe_bar", "body_left", "body_right",
          "mark_arc", "vapor_bg", "vapor_levels", "smoke_tiles", "smoke_movie",
          "roller_bed", "roller_ribs", "tread_runs", "tread_frames",
@@ -51,6 +51,9 @@ def pack(src, dest, name, names):
                 rc.write(f'{i} RCDATA MOVEABLE DISCARDABLE "{filename}"\n')
                 ids.write(f'#define A_{k.upper()} {i}\n#define N_{k.upper()} {len(data)}U\n')
         rest='#include "streamids.h"\n'+rest
+    # Keep the word-sized tach patches aligned after the compressed art.
+    if name == "panel" and sum(map(len, tables.values())) % 2:
+        tables["art_pad"] = bytes(1)
     data = b"".join(tables.values())
     # Only the tach uses the reversible redline patches. Move the packed
     # little-endian records as well so the two resources fit the same hole.

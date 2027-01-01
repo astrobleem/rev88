@@ -64,14 +64,16 @@ static void spec(int line, Motor *m, const char *name, int color)
     static const char *const intake[] = {"N/A", "TRB", "S/C"};
     char time[6];
     motor_measure(m);
-    garage_text(4,line,name,color);
-    garage_text(21,line,intake[m->induction],m->induction ? WHITE : 7);
-    if (m->mass) number(29,line,m->mass,7);
-    else garage_text(25,line,"DYNO",7);
-    number(34,line,m->peak_hp,CYAN);
-    number(39,line,m->peak_nm,GOLD);
+    garage_text(2,line,name,color);
+    garage_text(18,line,intake[m->induction],m->induction ? WHITE : 7);
+    if (m->mass) number(26,line,m->mass,7);
+    else garage_text(22,line,"DYNO",7);
+    number(31,line,m->peak_hp,CYAN);
+    number(36,line,m->peak_nm,GOLD);
     track_time(m->best,time);
-    garage_text(41,line,time,m->best ? GREEN : DIM);
+    garage_text(37,line,time,m->best ? GREEN : DIM);
+    track_time(m->q_best,time);
+    garage_text(43,line,time,m->q_best ? GREEN : DIM);
 }
 
 static void list(Motor *m, int action, int factory_page)
@@ -86,19 +88,19 @@ static void list(Motor *m, int action, int factory_page)
     garage_text(10,0,title,GOLD);
     garage_text(38,0,"ESC BACK",7);
     garage_text(1,1,rule,3);
-    garage_text(4,2,"NAME             AIR   KG   HP   NM  0-60",7);
+    garage_text(2,2,"NAME            AIR   KG   HP   NM  0-60   1/4",7);
     for (i=0; i<SLOT_COUNT; ++i) {
         int line = i+3;
         garage_text(0,line,blank,0);
-        number(2,line,i+1,GOLD);
+        number(1,line,i+1,GOLD);
         if (action == FACTORY) {
             factory_build(i+1+factory_page*SLOT_COUNT,&slots[i]);
             state[i] = BUILD_OK;
         } else state[i] = build_read(i+1,&slots[i]);
         if (state[i] == BUILD_OK)
             spec(line,&slots[i].motor,slots[i].name,WHITE);
-        else if (state[i] == BUILD_EMPTY) garage_text(4,line,"- EMPTY -",DIM);
-        else garage_text(4,line,state[i] == BUILD_BAD ?
+        else if (state[i] == BUILD_EMPTY) garage_text(2,line,"- EMPTY -",DIM);
+        else garage_text(2,line,state[i] == BUILD_BAD ?
                          "INVALID BUILD" : "DISK ERROR",RED);
     }
     garage_text(1,11,rule,3);

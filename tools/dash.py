@@ -193,7 +193,6 @@ def dash():
                   (146,'T','STAGE'),(194,'V','CAR')]:
         key(x,179,k)
         text(x+len(k)*6+4,179,v,7)
-    text(233,179,'0-60',11)
     text(305,179,'S',7)
     for x,k,v in [(5,'ENT','IGN'),(51,'M','MUTE'),(92,'F2','SAVE'),
                   (139,'F3','LOAD'),(186,'F4','STD'),(228,'F7','PIPE'),(272,'ESC','QUIT')]:
@@ -274,27 +273,40 @@ def digits(f,name,w,h,thick,ink):
 
 
 def vehicle(f):
-    tuning()
-    center(32,5,'WEIGHT',15)
-    rect(64,0,319,57,0)
-    for x,end in [(64,169),(170,319)]:
+    # The whole tuning strip swaps as a unit. Live labels use even X
+    # coordinates to align with byte writes on the packed surfaces.
+    rect(0,0,319,57,0)
+    for x,end in [(0,105),(106,185),(186,319)]:
         chamfer(x,0,end,57,3,8)
         chamfer(x+1,1,end-1,56,3,0)
         line(x+4,2,end-4,2,1)
-    center(117,5,'0-60 MPH',11)
-    chamfer(77,12,156,31,2,8)
-    chamfer(78,13,155,30,1,0)
-    rect(115,26,117,28,15)
-    for y,title,ink in [(36,'LAST',7),(46,'BEST',14)]:
-        text(76,y,title,ink)
-        text(150,y,'S',7)
-    center(245,5,'TRACTION',11)
-    key(182,17,'G')
-    text(194,17,'TC',7)
-    line(180,27,309,27,8)
-    for y, title in [(35,'ROAD'),(46,'TIRES')]:
-        text(182,y,title,7)
+        line(x+4,55,end-4,55,1)
+    for i,(keys,name) in enumerate([('1/2','MASS'),('3/4','AXLE'),
+            ('5/6','BOX'),('7/8','BORE'),('9/0','STROKE')]):
+        y=6+i*10
+        key(6,y,keys)
+        text(28,y,name,7)
+    text(166,8,'CC',11)
+    text(112,16,'DISP',7)
+    text(174,16,'L',14)
+    text(128,23,'X',8)
+    text(166,23,'CC',7)
+    key(114,31,'G')
+    text(126,31,'TC',7)
+    text(110,39,'ROAD',7)
+    text(110,47,'TIRE',7)
+    for x,name in ((214,'0-60'),(268,'1/4 MI')):
+        center(x+21,5,name,11)
+        chamfer(x-3,12,x+44,25,2,8)
+        chamfer(x-2,13,x+43,24,2,0)
+        rect(x+20,22,x+21,23,15)
+    text(192,5,'SEC',7)
+    line(191,44,314,44,8)
+    for y,title,c in ((28,'LAST',7),(37,'BEST',14),(48,'TRAP',11)):
+        text(192,y,title,c)
+    text(272,48,'PB',14)
     table(f,'vehicle_panel',banks(packed(0,0,320,58)))
+
 
 def needle_path(tip):
     """Run the DOS needle rasterizer once per angle at build time."""
@@ -385,7 +397,6 @@ def main():
         vectors = [polar(-135+270*i/180,39) for i in range(181)]
         needles(f, vectors)
         vehicle(f)
-        digits(f,'clock_font',12,14,2,15)
         digits(f,'gear_font',22,24,4,14)
         digits(f,'rpm_font',8,10,2,15)
         font=[]
