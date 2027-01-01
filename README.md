@@ -77,6 +77,11 @@ Copy the four EXEs from `build/` into one writable DOS directory and run
 
 ## Guide for the source in this checkout
 
+**New since v1.2.0** — [Sound Blaster 386 PCM](#sound-blaster-386-pcm)
+and F7 pavement that moves in proportion to road speed. [Build from
+source](#build-from-source) to try both changes. The v1.2.0 downloads
+above predate them.
+
 REV/88 is a virtual engine bench for 8088-class PCs running DOS or ELKS
 with W16. Tune an engine, listen to it hit the limiter, shift through six
 gears and measure both 0–60 mph and the standing quarter mile.
@@ -137,6 +142,7 @@ You can also start any dashboard directly.
 | `REV /TWIN` | Tandy with an installed second PSG at 2C0h |
 | `REVGA` | CGA, EGA or VGA graphics, PC speaker |
 | `REVGA /SB` | PC graphics, Sound Blaster FM engine and digital effects |
+| `REVGA /VGA60 /SB386` | 386+ and Sound Blaster 2.0+, continuous digital engine |
 | `REV /MMB /TWIN` | Mindscape at 300h plus both Tandy PSGs and speaker |
 | `REVGA /CMS` | PC graphics, CMS / Game Blaster at 220h |
 | `REVGA /GUS` | PC graphics, Gravis UltraSound via ULTRASND |
@@ -176,9 +182,9 @@ See the [ELKS build and testing guide](w16/README.md) and
 
 ## Hardware and sound
 
-REV/88 uses 16-bit real-mode DOS and integer arithmetic. The build targets
-the 8086/8088 instruction set. It needs neither a protected-mode host nor
-a floating-point coprocessor.
+REV/88 uses 16-bit real-mode DOS and integer arithmetic. An 8086 or
+8088 can run all three dashboards. Only the optional `/SB386` mixer
+requires a 386 or later. No DOS extender or math coprocessor is needed.
 
 | Display hardware | Mode | Executable |
 | :--- | :--- | :--- |
@@ -200,6 +206,7 @@ text dashboard animates it with character art.
 | Twin PSG | `REV /TWIN` (requires a second chip) |
 | AdLib-compatible OPL2 FM | `/FM` |
 | Sound Blaster FM + 8-bit PCM effects | `/SB` with matching DOS BLASTER settings |
+| [Sound Blaster 386 PCM](#sound-blaster-386-pcm) | `/SB386` with 386+, DSP 2.0+, OPL and matching BLASTER settings |
 | Mindscape Music Board (two AY-3-8910s) | `/MMB` at 300h or e.g. `/MMB:310` |
 | Creative Music System / Game Blaster (two SAA1099s) | `/CMS` at 220h or e.g. `/CMS:240` |
 | Gravis UltraSound Classic (GF1) | `/GUS` with matching DOS ULTRASND settings |
@@ -279,8 +286,10 @@ Sustained slip above about 8 mph builds smoke at the contact patch.
 The cloud disperses after you lift or switch TC on. In neutral you can
 rev the engine, hear a pop and see a flame with the wheel at rest.
 
-Watch the flecks of pavement below the tire. They move with road
-speed and stay still in a stationary burnout. Hit **S** at speed.
+Watch the pavement below the tire. Doubling road speed doubles the
+distance the flecks travel, even across skipped redraws. The foreground
+moves about 48, 96 and 192 pixels per second at 30, 60 and 120 mph.
+A stationary burnout leaves it still. Hit **S** at speed.
 The stop lamp brightens, the rear rises and then settles as you stop.
 
 **LIFT** means air pressure is taking weight off the tires. The rear
@@ -436,6 +445,42 @@ XT-class systems. Use `/FM` if unsure.
 
 Without valid settings or a responding DSP, `/SB` keeps FM alone.
 Without an OPL the bench uses the default hardware for the executable.
+
+#### Sound Blaster 386 PCM
+
+For this build, choose **Sound Blaster 386 PCM** in the DOS setup menu.
+Enter saves the choice as `SOUND=SB386`. You can also run `REVPC /SB386`
+in color text or `REVGA /VGA60 /SB386` on a compatible VGA display. Use
+the same BLASTER settings as for `/SB`.
+
+1. Press **F4**, then **4** for the Blown Big Block. Listen to the idle.
+2. Tap **W** a couple of times. Let the revs drop between taps.
+3. Press **T**, **F7**, then **F** to launch. Use **S** to slow down.
+4. Try **F4**, then **2** for the Turbo Six. Listen for the valve on lift.
+   Press **O** to cycle outputs, or **M** to mute.
+
+The DSP plays a continuous 12,500 Hz, unsigned 8-bit mono stream.
+Each ignition adds a pressure pulse and its reflections to the exhaust.
+RPM and firing geometry determine the intervals. Bore and stroke select
+a runner size, and throttle and exhaust settings change its bark. Boost
+and transmission whine follow their own phases. The starter, shift,
+afterfire and turbo valve can overlap. `/SB` keeps its FM engine and
+single-cycle digital effects. Both modes support `/LAYER`.
+
+Use a 386 or later with a Sound Blaster 2.0, Pro or 16 compatible
+with auto-init 8-bit DMA. A CPU or DSP older than that selects ordinary
+`/SB`. Missing BLASTER settings or an unresponsive DSP leave FM active.
+If OPL detection fails the program uses native audio. When audio IRQs
+stop arriving, the driver stops the stream and switches to FM.
+
+Run `REVPC /SB386 /DEMO` to check your machine. Look for `underruns 0`,
+`late 0` and `restored 1` on exit. Use `/SB` if you hear breakup or see
+late ticks. DOSBox-X with `core=normal`, `cputype=386`, `cycles=5000`,
+SB16 at 220h, IRQ 7 and DMA 1 is a tested starting point. Emulator cycles
+do not establish a minimum physical CPU speed. Real ISA hardware still
+needs testing.
+
+#### Other sound cards
 
 **Mindscape and CMS.** Use the already configured base address. Neither
 driver probes the bus. Only use ports assigned to the intended device.
@@ -644,6 +689,11 @@ test repeats the comparison across the first eight factory builds.
   set of arguments. The launcher and dashboards share the BIOS adapter
   check in adapter.c, supported port lists in cards.c and the environment
   parsers in blaster.c and gusconf.c.
+* sb.c checks the CPU and DSP before calling mix386.c. The 60 Hz service
+  queues up to two 128-byte blocks per tick in a 1 KiB DMA ring. The
+  sound IRQ only acknowledges completion and advances a counter. Each
+  garage visit stops DMA, restores the interrupt and resets the playback
+  position before restarting. tools/pulse.py generates the pressure waves.
 * track.c times each run from road motion. motor.c tracks tire speed
   separately and advances the wheel angle for F7. A damped spring uses
   the force at the tire, vehicle weight and torque cuts to animate the
@@ -730,8 +780,9 @@ This creates REV88.EXE, REV.EXE, REVGA.EXE and REVPC.EXE in `build/`.
 The build regenerates the packed dashboard, five mechanical effects and
 ten GF1 loops with tools/dash.py, tools/effects.py and tools/gus.py
 using standard Python.
-The flags include -bt=dos -0 -ms -ecc -os -s. All interrupt-reachable
-code uses the same 8086 small-model ABI without runtime stack probes.
+The usual flags include -bt=dos -0 -ms -ecc -os -s. Only mix386.c
+uses -3 in a separate code segment with far entry points. All code
+reachable from interrupts uses the small model without stack probes.
 
 ### Try it in DOSBox
 
@@ -807,11 +858,21 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
   tests/duotest.c duo.c timbre.c motor.c factory.c track.c dyno.c -o build/duotest
 ./build/duotest
 python3 tools/effects.py
+python3 tools/pulse.py
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ibuild \
+  tests/pcm386.c mix386.c timbre.c motor.c factory.c track.c dyno.c -o build/pcm386
+./build/pcm386
 python3 tools/gus.py
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ibuild -DGUS_TEST \
   tests/gustest.c gus.c gusconf.c timbre.c motor.c factory.c track.c dyno.c -o build/gustest
 ./build/gustest
 ```
+
+After `python3 build.py`, run `sh tests/sb386.sh` with Open Watcom v2
+and DOSBox-X on PATH. This compares PCM checksums across the host and
+the 16-bit DOS mixer, records the VGA demo through the emulated SB16,
+checks for silence and clipping, and runs the 8086 fallback. It covers
+all 16 engines, the maximum V12, mute and simultaneous effects.
 
 On Linux with Open Watcom v2 and DOSBox-X on PATH, run
 `sh tests/quarter16.sh`. This runs the quarter test as a 16-bit DOS

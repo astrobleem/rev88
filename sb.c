@@ -10,6 +10,8 @@
 #include "effects.h"
 #include "duo.h"
 #include "gus.h"
+#include "mix386.h"
+#include "timbre.h"
 
 #define OPL 0x388
 typedef void (__interrupt __far *Vector)(void);
@@ -18,7 +20,10 @@ static unsigned base, irq, dma, irq_bit, old_mask;
 static unsigned allocation, page, start;
 static volatile unsigned char busy;
 static volatile unsigned completed;
-static int attached;
+static int attached, enhanced;
+static unsigned char __far *stream;
+static unsigned writer,origin,observed,stalled,underruns;
+static int streaming;
 volatile int card_type;
 
 static unsigned enter(void);
@@ -87,6 +92,30 @@ static int command(unsigned v)
     return 0;
 }
 
+/* 8086/186 FLAGS high bits read as ones. Real-mode 286 cannot
+   set them. Restore FLAGS before leaving the 8086-safe entry. */
+static unsigned cpu386(void);
+#pragma aux cpu386 = \
+    "pushf" "cli" "pushf" "pop ax" "and ax,0fffh" "push ax" "popf" \
+    "pushf" "pop dx" "or ax,7000h" "push ax" "popf" "pushf" "pop ax" \
+    "xor ax,dx" "and ax,7000h" "popf" value [ax] modify exact [ax dx]
+
+static int dsp_read(void)
+{
+    unsigned n;
+    for (n=0;n<2000;n++)
+        if (inp(base+14)&128) return inp(base+10);
+    return -1;
+}
+
+static int dsp2(void)
+{
+    int version;
+    if (!command(0xe1)) return 0;
+    version=dsp_read();
+    return version>=2 && version<255 && dsp_read()>=0;
+}
+
 static void __interrupt __far finished(void)
 {
     inp(base+14);
@@ -99,12 +128,13 @@ static void __interrupt __far finished(void)
    fits between two adjacent physical 64 KiB DMA boundaries. */
 static int samples(void)
 {
-    unsigned seg, paras=(sizeof(pcm)+15)/16;
+    unsigned seg, paras=((enhanced ? PCM_BYTES : sizeof(pcm))+15)/16;
     /* On failure DOS returns the largest available block size. */
     if (_dos_allocmem(2*paras,&seg)) return 0;
     allocation=seg;
     if ((seg&4095U)+paras>4096U) seg+=paras;
-    _fmemcpy(MK_FP(seg,0),pcm,sizeof(pcm));
+    stream=MK_FP(seg,0);
+    if (!enhanced) _fmemcpy(stream,pcm,sizeof(pcm));
     start=seg<<4;
     page=seg>>12;
     return 1;
@@ -118,6 +148,9 @@ static void write_port(unsigned port,unsigned value)
 void card_open(int requested,unsigned port)
 {
     const char *config;
+    int pcm_requested;
+    enhanced=0;
+    completed=underruns=0;
     if (requested==MIND_SCAPE || requested==GAME_BLASTER) {
         int cms=requested==GAME_BLASTER;
         /* Write-only PSGs. The caller selects a supported base. */
@@ -130,13 +163,17 @@ void card_open(int requested,unsigned port)
             card_type=ULTRASOUND;
         return;
     }
+    pcm_requested=requested==SB386 && cpu386();
+    if (requested==SB386) requested=SOUND_BLASTER;
     if ((requested!=FM_ONLY && requested!=SOUND_BLASTER) || !detect_fm()) return;
     fm_init(opl);
     card_type=FM_ONLY;
     if (requested!=SOUND_BLASTER) return;
     config=getenv("BLASTER");
     if (!config || !blaster_config(config,&base,&irq,&dma)) return;
-    if (!reset_dsp() || !samples()) return;
+    if (!reset_dsp()) return;
+    enhanced=pcm_requested && dsp2();
+    if (!samples()) return;
     irq_bit=1U<<irq;
 }
 
@@ -144,18 +181,23 @@ void card_resume(void)
 {
     unsigned flags;
     if (!allocation || !reset_dsp()) return;
-    if (!command(0xd1) || !command(0x40) || !command(131)) {
+    if (enhanced) {
+        mix_reset();
+        _fmemset(stream,128,PCM_BYTES);
+        streaming=0;
+    }
+    /* Time constants 176 and 131 give exactly 12500 and 8000 Hz. */
+    if (!command(0xd1) || !command(0x40) || !command(enhanced ? 176 : 131)) {
         reset_dsp();
         return;
     }
-    /* 1,000,000 / (256 - 131) = 8000 Hz mono. */
     flags=enter();
     previous=_dos_getvect(8+irq);
     old_mask=inp(0x21)&irq_bit;
     _dos_setvect(8+irq,finished);
     busy=0;
     attached=1;
-    card_type=SOUND_BLASTER;
+    card_type=enhanced ? SB386 : SOUND_BLASTER;
     outp(0x21,inp(0x21)&~irq_bit);
     leave(flags);
 }
@@ -169,30 +211,83 @@ static void stop_sample(void)
     }
 }
 
-static void fire(int event)
+/* 8237 read, address increment, single transfers. Bit 4 enables
+   auto-initialize. Length is always the byte count minus one. */
+static void program_dma(unsigned addr,unsigned length,unsigned mode)
 {
-    unsigned addr=start+offsets[event];
-    unsigned length=offsets[event+1]-offsets[event]-1;
-    unsigned flags;
-    /* Let a short one-shot finish. A new gear change takes priority. */
-    if (busy && event!=FX_SHIFT) return;
-    stop_sample();
-    flags=enter();
+    unsigned flags=enter();
     outp(0x0a,4+dma);             /* mask before changing the flip-flop */
     outp(0x0c,0);
-    outp(0x0b,0x48+dma);          /* single, read memory, increment */
+    outp(0x0b,mode+dma);          /* single, read memory, increment */
     outp(dma<<1,addr&255);
     outp(dma<<1,addr>>8);
     outp(dma==1 ? 0x83 : 0x82,page);
     outp((dma<<1)+1,length&255);
     outp((dma<<1)+1,length>>8);
-    busy=1;
+    busy=!enhanced;
     outp(0x0a,dma);
     leave(flags);
+}
+
+static void fire(int event)
+{
+    unsigned addr=start+offsets[event];
+    unsigned length=offsets[event+1]-offsets[event]-1;
+    /* Let a short one-shot finish. A new gear change takes priority. */
+    if (busy && event!=FX_SHIFT) return;
+    stop_sample();
+    program_dma(addr,length,0x48);
     if (!command(0x14) || !command(length&255) || !command(length>>8)) {
         stop_sample();
         card_type=FM_ONLY;
     }
+}
+
+/* IRQ5/7 only acknowledges the card and advances completed. Render
+   from the 60 Hz service, so a slow VGA repaint cannot starve audio.
+   Leave the current block alone and queue about 20-30 ms ahead. */
+static void stream_tick(const Motor *m)
+{
+    unsigned read=completed,lead;
+    mix_controls(m,compressor_hz(m));
+    if (!streaming) {
+        /* Pre-cleared startup silence gives the first transfer a head
+           start. No triple render in the first 60 Hz callback. */
+        /* The DMA address always restarts at zero after a garage
+           visit. Preserve the cumulative IRQ count for diagnostics. */
+        origin=read;
+        observed=read=0;
+        writer=1;
+        stalled=0;
+    } else {
+        read-=origin;
+        if (observed==read) {
+            if (++stalled>=4) goto fail;
+        } else {
+            observed=read;
+            stalled=0;
+        }
+        lead=writer-read;
+        if (!lead || lead>PCM_BLOCKS) {
+            ++underruns;
+            writer=read+1;
+        }
+    }
+    while ((unsigned)(writer-read)<3) {
+        mix_block(stream+(writer&(PCM_BLOCKS-1))*PCM_BLOCK,pcm,offsets);
+        ++writer;
+    }
+    if (streaming) return;
+    program_dma(start,PCM_BYTES-1,0x58);
+    if (command(0x48) && command(PCM_BLOCK-1) && command(0) && command(0x1c)) {
+        streaming=1;
+        return;
+    }
+fail:
+    command(0xd0);
+    outp(0x0a,4+dma);
+    command(0xd3);
+    card_type=FM_ONLY;
 }
 
 void card_play(const Motor *m)
@@ -205,6 +300,10 @@ void card_play(const Motor *m)
     }
     if (card_type==MIND_SCAPE || card_type==GAME_BLASTER) {
         duo_play(m);
+        return;
+    }
+    if (card_type==SB386) {
+        stream_tick(m);
         return;
     }
     if (!m->card || m->muted || m->state==OFF) {
@@ -235,6 +334,7 @@ int card_suspend(void)
     }
     fm_silence();
     if (!attached) return 1;
+    if (enhanced) command(0xd0);
     stop_sample();
     outp(0x0a,4+dma);
     command(0xd3);
@@ -251,6 +351,7 @@ int card_suspend(void)
     return ok;
 }
 
+unsigned card_underruns(void) { return underruns; }
 unsigned card_samples(void) { return completed; }
 
 void card_close(void)

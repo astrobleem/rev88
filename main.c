@@ -167,6 +167,7 @@ int main(int argc, char **argv)
             puts("  /MUTE   Start muted. M toggles sound.");
             puts("  /LAYER  Mix the selected card with native sound.");
             puts("  /KMH   Start in km/h. U switches units.");
+            puts("  /SB386  PCM engine on a 386+ with Sound Blaster 2.0+.");
             puts("  /SB    Sound Blaster FM and digital effects via BLASTER.");
             puts("  Choose one sound card. O cycles the output while running.");
             puts("  /FM    AdLib-compatible FM only.");
@@ -288,6 +289,11 @@ int main(int argc, char **argv)
         else if (active==GAME_BLASTER) report_port("CMS / Game Blaster at ",port);
         else if (!active) puts("OPL not detected. Used native sound.");
         else if (active==FM_ONLY) puts("FM only. Digital effects inactive.");
+        else if (active==SB386) {
+            report("SB386 12500 Hz PCM   blocks ",card_samples());
+            report("  underruns ",card_underruns());
+            putchar('\n');
+        }
         else if (demo) {
             report("Sound Blaster FM + 8-bit DSP   samples ",card_samples());
             putchar('\n');

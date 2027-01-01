@@ -73,6 +73,8 @@ SOUND OPTIONS
 REV /TWIN       Tandy with an enabled second PSG at 2C0h.
                 Only use this with compatible hardware.
 REVGA /SB       Sound Blaster FM engine and digital effects.
+REVPC /SB386    386+ and SB 2.0+ with a digital engine.
+REVGA /VGA60 /SB386   Same sound in VGA at 60 Hz.
 REVPC /FM       AdLib-compatible FM only.
 REV /TWIN /SB   Sound Blaster plus both PSGs and speaker.
 REV /MMB        Mindscape Music Board at 300h.
@@ -100,6 +102,25 @@ With /SB you hear the starter, shift clunk, exhaust pops
 and turbo vent through the 8-bit DSP. Missing or unsupported
 settings or a failed DSP check leave FM at 388h. If no FM
 chip is found the program uses the normal sound for your PC.
+
+SOUND BLASTER 386 PCM
+---------------------
+Choose Sound Blaster 386 PCM in REV88 or launch with
+/SB386. Use a 386 or later, OPL and a Sound Blaster
+2.0, Pro or 16 with the BLASTER settings above. This
+plays a continuous 12500 Hz 8-bit mono engine. Each
+cylinder fires into a resonant exhaust. Shifts, pops
+and the turbo valve can sound together.
+
+Try F4 then 4 for the Blown Big Block. Tap W to rev.
+Press T, F7 and F to launch. Slow down with S. Try F4
+then 2 for the Turbo Six. O cycles sound and M mutes.
+
+An older CPU or DSP falls back to /SB. Missing settings
+or a failed DSP leave FM active. Without OPL you get
+native sound. Try REVPC /SB386 /DEMO. Look for zero
+underruns, late 0 and restored 1. Use /SB if the audio
+breaks up. Tested in emulation. ISA hardware unverified.
 
 MINDSCAPE, CMS AND GRAVIS
 -------------------------
@@ -241,8 +262,9 @@ slip makes smoke at the contact patch. It clears as you
 regain grip. Wheel animation slows for visibility at speed.
 Use the TIRE reading on CAR to measure it.
 
-Watch the pavement below the tire. It moves with road speed
-and stays put during a burnout at zero MPH. Press S at speed.
+The pavement follows road distance. Twice the speed moves
+it twice as far in the same time, even on a slow display.
+It stays put at zero MPH. Press S at speed.
 The stop lamp brightens and the rear rises, then settles.
 
 LIFT means the tires are unloading. The suspension extends

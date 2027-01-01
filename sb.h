@@ -9,5 +9,6 @@ void card_resume(void);
 void card_play(const Motor *m);
 int card_suspend(void);
 unsigned card_samples(void);
+unsigned card_underruns(void);
 void card_close(void);
 #endif

@@ -507,10 +507,10 @@ void panel_draw(const Motor *m)
     }
     if (audio != route+card_type*4) {
         static const char *const only[]={
-            " SPEAKER"," FM ONLY","  SB+PCM","MMB 2XAY","CMS 12CH"," GUS GF1"
+            " SPEAKER"," FM ONLY","  SB+PCM","MMB 2XAY","CMS 12CH"," GUS GF1"," SB386  "
         };
         static const char *const layered[]={
-            " SPEAKER"," FM + PC"," SB + PC","MMB + PC","CMS + PC","GUS + PC"
+            " SPEAKER"," FM + PC"," SB + PC","MMB + PC","CMS + PC","GUS + PC","386 + PC"
         };
         const char *s = " SPEAKER";
         if (route==3) s="   MUTED";

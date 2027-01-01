@@ -18,9 +18,9 @@
 
 #define TEMP_FILE "REV88.TMP"
 #define OLD_FILE "REV88.OLD"
-#define CAPACITY 96
+#define CAPACITY 112
 static const char *const modes[] = {"TEXT","VGA60","VGA","EGA","CGA","TANDY"};
-static const char *const sounds[] = {"NATIVE","FM","SB","MMB","CMS","GUS","MUTE"};
+static const char *const sounds[] = {"NATIVE","FM","SB","MMB","CMS","GUS","SB386","MUTE"};
 static const char *const layers[] = {"OFF","ON"};
 static const char *const mixes[] = {"PSG+PC","PSG","PC","TWIN+PC","TWIN"};
 static const char *const units[] = {"MPH","KMH"};

@@ -9,7 +9,7 @@ const char *const cms_ports[PORT_COUNT]={"220","210","230","240","250"};
 
 int card_option(const char *arg,int *card,unsigned *base)
 {
-    static const char *const names[CARD_COUNT]={"","/FM","/SB","/MMB","/CMS","/GUS"};
+    static const char *const names[CARD_COUNT]={"","/FM","/SB","/MMB","/CMS","/GUS","/SB386"};
     char text[9];
     int i,j,n;
     const char *const *ports;
