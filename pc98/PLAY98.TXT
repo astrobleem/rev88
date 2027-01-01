@@ -20,8 +20,8 @@ high-resolution PC-H98 or unknown BIOS is refused. Start from DOS.
 Escape or STOP returns to the text display; the hidden graphics
 page is used by the simulator and is not preserved as another app.
 The 26K sound engine uses direct FM exhaust pulses and effects with
-short overlapping releases to avoid clicks; quit silences owned voices. REV98GR.EXE is an optional
-private test voice with more harmonic grit; all options are identical.
+short overlapping releases to avoid clicks. Quitting silences the
+voices in use. REV98GR.EXE adds harmonic grit with the same options.
 Native DOS experimental build verified on DOSBox-X PC-98 8086,
 not yet on physical NEC hardware.
 
@@ -55,4 +55,5 @@ Controls:
   pops are part of the sound. Press B to toggle them during play.
 
   Both programs passed recorded PCM checks in DOSBox-X at both
-  ports. See 26K.TXT in the F7 kit for the results and thresholds.
+  ports. See pc98/PCM.md in the source tree or 26K.TXT in the F7
+  kit for the results and thresholds.

@@ -18,7 +18,8 @@ This source tree builds on the browser and floppy preview at `b43c428`.
 The current F7 camera adds moving pavement, brake lights, suspension
 travel and visible takeoff and landing. DOS CGA has a native four-color
 drawing path. [Try the camera or reproduce the tests](tools/PIPE.md).
-The older release and trailer downloads below predate these changes.
+Build from source to try the new camera. The browser, floppy and release
+downloads below predate these changes.
 
 ## Download and play
 
@@ -267,6 +268,9 @@ stays clear of smoke. Press **2** on CAR to put the car back on the road.
 | B / C / R | Exhaust pops / base engine / reset tune |
 | Tab / V | Cycle engine, sound and car panels / car panel |
 | 1 / 2 (car panel) | Reduce / increase vehicle weight |
+| 3 / 4 (car panel) | Reduce / increase final drive |
+| 5 / 6 (car panel) | Select gearbox |
+| H | Cycle engine layout |
 | T | Stage at idle in first gear |
 | W + S | At rest, apply throttle against the front brakes |
 | G | Toggle traction control |
@@ -291,7 +295,13 @@ python3 build.py
 Copy `REV88.EXE`, `REV.EXE`, `REVGA.EXE` and `REVPC.EXE` from
 `build/` to a DOS directory. Standard Python builds the dashboard
 and sound tables. The [Bloodshot wheel and exhaust frames](tools/PIPE.md)
-are already packed in `pipeart.h`.
+are already packed in `pipeart.h` and `contact.h`.
+
+For **native NEC PC-98 DOS**, run `sh pc98/build.sh` for REV98 and
+`PC98_GRIT=1 sh pc98/build.sh` for REV98GR. The programs in
+`build/pc98/` start silently. Check the installed board's port before
+[enabling 26K audio](pc98/PLAY98.TXT). See the
+[recorded audio results](pc98/PCM.md#recorded-results) for both ports.
 
 To try it in DOSBox, mount only the build directory.
 
@@ -445,7 +455,8 @@ manually after a personal best to keep it on disk.
 
 ### Save and load
 
-Press **F4** and a number to start a factory build. Try **4** for the
+Press **F4** and a number to start a factory build. **Space** switches
+between the two banks of eight engines. On the first page, try **4** for the
 supercharged eight or **5** for the turbo five. **F2** opens eight
 personal slots. Press a digit, type a name and press Enter. Occupied
 slots ask for Y to replace. **F3** and a digit recall a saved build.
@@ -458,15 +469,18 @@ to any free slot. A save uses a verified temporary file and keeps the
 previous build as a backup during replacement. See README.TXT for disk
 error recovery.
 
-Version 1 and 2 `.ENG` files still load. Version 1 supplies the default
+Version 1–3 `.ENG` files load with stock gearing. Version 1 supplies the default
 1,400 kg weight. On recall, an older vehicle time appears as LAST so
 you can set a fresh BEST on street tires. DYNO roller records retain
 their BEST. Loading alone leaves the original file intact.
 
-Every manual save writes a 44-byte version 3 file. The low five bits of
+Stock gearing and the legacy layout retain the older file formats.
+In a 44-byte version 3 file, the low five bits of
 the weight byte store mass in 100 kg steps, with zero for DYNO. The high
 three bits hold 1 for Street (TC off) or 2 for TC on. A little-endian
 word holds the best time in ticks, followed by the two check bytes.
+Changing final drive or engine layout uses a 46-byte version 4 file.
+A nonstock gearbox uses a 47-byte version 5 file.
 Keep a copy before replacing files used by older releases.
 
 Loading restarts in neutral. The engine, boost, limiter, pops, sound
@@ -528,7 +542,7 @@ reads 100 km/h or 62 MPH. Selecting DYNO restores the original roller.
 
 These simulated 0–60 mph times use street tires with TC off. Stage with
 **T**, use full throttle and shift up 100 RPM below redline. The vehicle
-test repeats the comparison across all eight factory builds.
+test repeats the comparison across the first eight factory builds.
 
 | Build | 1,000 kg | 1,400 kg | 2,000 kg |
 | --- | ---: | ---: | ---: |
@@ -725,8 +739,9 @@ It also times three drawing workloads. See the
 [CGA measurements](tools/PIPE.md#cga-measurements).
 
 For native PC-98 DOS, see [26K capture and verification](pc98/PCM.md).
-Run `sh tests/pc98opn.sh` to test the YM2203 register writes and use
-`tests/pc98pcm.py` to measure the WAV files recorded from each F7 build.
+Run `sh tests/pc98opn.sh` to test the YM2203 register writes and
+`python3 tests/test_pc98pcm.py` to check the detector with synthetic
+samples. Use `tests/pc98pcm.py` on the WAVs from each F7 build.
 
 Run `python3 tests/effects.py` to check the five synthesized PCM clips,
 their attack and decay, the timing of the turbo flutter and the 7,200-byte
@@ -738,7 +753,7 @@ a fresh CFGTEST directory and checks all 21,000 combinations for normal
 launches and video tests, file replacement, malformed settings and
 conflicting files. The save test creates
 a new SAVETEST directory and refuses to reuse an existing one. It checks
-old and new formats, malformed files, slot conflicts and round trips of all eight factory
+old and new formats, malformed files, slot conflicts and round trips of the first eight factory
 builds, comparing both PSG command streams under identical inputs.
 
 The engine test checks speed conversion, roller inertia, tuning limits,
@@ -753,7 +768,7 @@ cuts, stop-lamp changes and dyno transitions.
 See [frame comparisons](tools/PIPE.md#compare-16-bit-playback) to check
 the assembly paths against the portable renderer.
 The audio test checks OPL register writes, layered output,
-effect triggers and BLASTER parsing across all eight factory builds.
+effect triggers and BLASTER parsing across all sixteen factory builds.
 The dual-chip and GF1 tests use port sinks to check register layouts,
 pan, sustained holds through tick wrap, mute and release. The GF1 test
 also checks ULTRASND parsing, missing RAM, loop boundaries, sample

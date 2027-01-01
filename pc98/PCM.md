@@ -5,6 +5,36 @@ The F7 preview based on `b43c428` already contains the audio changes from
 `18e184f` for `pc98/opn.h` and `fb52d62` for `pc98/voice.c`. Leave the
 patch off this tree. The player guide also covers F7 road contact.
 
+## Recorded results
+
+DOSBox-X 2025.02.01 (32b2c24, Linux SDL2) captured the stereo mixer
+at 48 kHz and 16 bits per sample. Each of the four rows covers the
+demo and scripted profile on both the default and 8086 CPU settings.
+The control used the same F7 source with just the three audio files
+reverted in a separate build. The table counts large transients using
+the [thresholds below](#measure-the-pcm). Each pair used a fresh
+emulator session for each build.
+
+| Program | Port | Matched pairs | Older driver | F7 |
+| --- | --- | ---: | ---: | ---: |
+| REV98 | 188h | 4 | 170 | 0 |
+| REV98 | 088h | 4 | 175 | 0 |
+| REV98GR | 188h | 4 | 194 | 0 |
+| REV98GR | 088h | 4 | 181 | 0 |
+| **Total** | | **16** | **720** | **0** |
+
+Every control recording triggered the detector. Across the 16 pairs,
+the largest adjacent jump fell from 9,117 to 1,094 counts and the
+largest slope change fell from 14,753 to 841. Neither set clipped.
+A more sensitive slope check at 768 counts found 924 events in the
+controls and one in F7, at 13.748 s in the 8086 REV98GR demo at 188h.
+At 512 counts it found 1,380 and 22 events respectively.
+
+Four additional muted demos produced only zeros. A separate 84-second
+REV98 pull at 188h reached [LIFT and AIR](../tools/PIPE.md#the-283-mph-setup),
+braked to a stop and returned from F7 with no large transients. These
+five checks are outside the table. Physical NEC hardware remains untested.
+
 ## Register check
 
 Run `sh tests/pc98opn.sh` at the source root with a host C compiler.
@@ -96,7 +126,9 @@ RPM. DOSBox-X adds about three seconds of silence after exit.
 
 ## Measure the PCM
 
-Use Python 3 and NumPy. Pass the original 48 kHz stereo 16-bit WAV files
+Use Python 3 and NumPy. Run `python3 tests/test_pc98pcm.py` to check the
+detector and its failure cases without any recordings. That test uses
+synthetic samples. For a driver test, pass original 48 kHz stereo 16-bit WAVs
 directly to the checker. These commands assume one capture per directory.
 
 ```sh
