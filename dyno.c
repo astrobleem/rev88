@@ -17,9 +17,15 @@ int motor_curve(const Motor *m, int rpm, int boost)
     /* Peak filling moves up the rev range from pushrod to twin cam.
        Cylinder count nudges its location at the same base torque. */
     static const int centers[] = {3500,4600,5800};
-    int d = (rpm - centers[m->engine] - (m->cylinders-6)*100) / 100;
-    int efficiency = 64 - d*d / (d < 0 ? 112 : 60);
-    int base, extra;
+    int center=centers[m->engine];
+    int d, efficiency, base, extra;
+    /* Different breathing envelopes, not measurements of specific cars. */
+    if (m->config==CONFIG_V_TWIN) center-=550;
+    else if (m->config==CONFIG_ROTARY) center+=650;
+    else if (m->config==CONFIG_V_FLAT) center+=300;
+    else if (m->config==CONFIG_BOXER) center-=150;
+    d=(rpm-center-(m->cylinders-6)*100)/100;
+    efficiency=64-d*d/(d<0 ? 112 : 60);
     if (efficiency < 17) efficiency = 17;
     base = ((unsigned)m->torque * efficiency + 32U) >> 6;
     /* Approximate charge efficiency and account for blower drag. */
@@ -38,13 +44,14 @@ int nm_curve[86], hp_curve[86];
 unsigned curve_revision;
 void motor_measure(Motor *m)
 {
-    static int engine=-1, cylinders, torque, induction, psi, redline, idle;
+    static int engine=-1, config, cylinders, torque, induction, psi, redline, idle;
     static int peak_nm, peak_hp;
     int n, rpm;
-    if (engine != m->engine || cylinders != m->cylinders ||
+    if (engine != m->engine || config != m->config || cylinders != m->cylinders ||
         torque != m->torque || induction != m->induction ||
         psi != m->psi || redline != m->redline || idle != m->idle) {
         engine=m->engine;
+        config=m->config;
         cylinders=m->cylinders;
         torque=m->torque;
         induction=m->induction;

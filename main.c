@@ -55,6 +55,7 @@ static int read_keys(void)
     if (PRESS(0x14)) motor_stage(&live); /* T */
     if (PRESS(0x22)) motor_grip(&live,live.grip==TRACTION ? STREET : TRACTION); /* G */
     if (PRESS(0x17)) motor_tune(&live,14); /* I */
+    if (PRESS(0x23)) { motor_config_next(&live); pipe_view=0; } /* H */
     if (PRESS(0x21)) keys |= HOLD;
     if (PRESS(0x26)) keys |= HARD_SOFT;
     if (PRESS(0x30)) keys |= POPS;
@@ -195,6 +196,7 @@ int main(int argc, char **argv)
         active=card_type;
         motor_measure(&live);
         panel_draw(&live);
+        pipe=0;
         if (ltkb_open(0) != LTKB_OK) {
             ok = 0;
             break;
@@ -243,8 +245,11 @@ int main(int argc, char **argv)
         snapshot.muted = 1;
         voice(&snapshot);
         if (notice) garage_notice(NULL);
-        if (pipe_view) {
-            pipe_view=0;
+        /* On a slow repaint the requested view can already have
+           changed again. Reclaim the shared garage buffer according
+           to the frame actually drawn before opening the menu. */
+        pipe_view=0;
+        if (pipe) {
             motor_measure(&live);
             panel_draw(&live);
         }

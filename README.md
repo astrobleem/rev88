@@ -2,7 +2,7 @@
 
 **60 mph at the tires. 0 mph on the road.**
 
-REV/88 turns an 8088-class PC into an engine tuning bench. Pick one of eight
+REV/88 turns an 8088-class PC into an engine tuning bench. Pick one of sixteen
 engines, wind it up in neutral, then put it in gear and find out how much of
 that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
 
@@ -11,6 +11,15 @@ that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
   <img width="48%" src="docs/screenshots/wheelspin.png" alt="The same pull viewed with F7. Smoke rolls off the rear tire and a flame shoots out of the exhaust."><br>
   <sub>One pull, two views. Tandy 1000 mode 9 in DOSBox, 320 × 200 in 16 colors, displayed at 4:3.</sub>
 </p>
+
+## F7 camera preview
+
+This source tree builds on the browser and floppy preview at `b43c428`.
+The current F7 camera adds moving pavement, brake lights, suspension
+travel and visible takeoff and landing. DOS CGA has a native four-color
+drawing path. [Try the camera or reproduce the tests](tools/PIPE.md).
+Build from source to try the new camera. The browser, floppy and release
+downloads below predate these changes.
 
 ## Download and play
 
@@ -74,10 +83,10 @@ gears and measure how quickly your build reaches 60 mph.
 - **Compare runs.** The 0–60 clock reports hundredths of a second from
   simulation ticks. Compare your last run with the best for your current tune.
 - **Watch the wheel and tailpipe.** Press **F7** for a low rear three-quarter
-  view. Watch the rear settle under load and smoke roll off a slipping tire.
-  At idle the pipe puffs. At the limiter it spits flame. Press **F7** again
-  to return to the same controls.
-- **Keep your favorites.** Eight factory engines and eight personal garage
+  view. The rear squats on launch and rises under braking. Look for
+  moving grit, a tire gap during AIR, idle puffs and limiter flames.
+  Press **F7** again to return to the same controls.
+- **Keep your favorites.** Sixteen factory engines and eight personal garage
   slots, including saved vehicle weight and best time.
 
 <p align="center">
@@ -229,6 +238,17 @@ Sustained slip above about 8 mph builds smoke at the contact patch.
 The cloud disperses after you lift or switch TC on. In neutral you can
 rev the engine, hear a pop and see a flame with the wheel at rest.
 
+Watch the flecks of pavement below the tire. They move with road
+speed and stay still in a stationary burnout. Hit **S** at speed.
+The stop lamp brightens, the rear rises and then settles as you stop.
+
+**LIFT** means air pressure is taking weight off the tires. The rear
+suspension extends while the tire stays on the road. In **AIR** both
+tires clear the ground. The driven wheel can spin up freely even as
+road speed falls. Watch the rear compress and rebound when the tires
+touch down. Mass and speed determine whether the car can take off.
+See [the 283 mph setup](tools/PIPE.md#the-283-mph-setup) to try it.
+
 To try the same tune on the rollers, leave F7, press **V** for CAR and
 tap **1** until **DYNO** appears, one step below 500 kg. Press **T**,
 then **F7** and hold **W**. The tire drives the drums. The DYNO speed
@@ -248,6 +268,9 @@ stays clear of smoke. Press **2** on CAR to put the car back on the road.
 | B / C / R | Exhaust pops / base engine / reset tune |
 | Tab / V | Cycle engine, sound and car panels / car panel |
 | 1 / 2 (car panel) | Reduce / increase vehicle weight |
+| 3 / 4 (car panel) | Reduce / increase final drive |
+| 5 / 6 (car panel) | Select gearbox |
+| H | Cycle engine layout |
 | T | Stage at idle in first gear |
 | W + S | At rest, apply throttle against the front brakes |
 | G | Toggle traction control |
@@ -272,7 +295,13 @@ python3 build.py
 Copy `REV88.EXE`, `REV.EXE`, `REVGA.EXE` and `REVPC.EXE` from
 `build/` to a DOS directory. Standard Python builds the dashboard
 and sound tables. The [Bloodshot wheel and exhaust frames](tools/PIPE.md)
-are already packed in `pipeart.h`.
+are already packed in `pipeart.h` and `contact.h`.
+
+For **native NEC PC-98 DOS**, run `sh pc98/build.sh` for REV98 and
+`PC98_GRIT=1 sh pc98/build.sh` for REV98GR. The programs in
+`build/pc98/` start silently. Check the installed board's port before
+[enabling 26K audio](pc98/PLAY98.TXT). See the
+[recorded audio results](pc98/PCM.md#recorded-results) for both ports.
 
 To try it in DOSBox, mount only the build directory.
 
@@ -426,7 +455,8 @@ manually after a personal best to keep it on disk.
 
 ### Save and load
 
-Press **F4** and a number to start a factory build. Try **4** for the
+Press **F4** and a number to start a factory build. **Space** switches
+between the two banks of eight engines. On the first page, try **4** for the
 supercharged eight or **5** for the turbo five. **F2** opens eight
 personal slots. Press a digit, type a name and press Enter. Occupied
 slots ask for Y to replace. **F3** and a digit recall a saved build.
@@ -439,15 +469,18 @@ to any free slot. A save uses a verified temporary file and keeps the
 previous build as a backup during replacement. See README.TXT for disk
 error recovery.
 
-Version 1 and 2 `.ENG` files still load. Version 1 supplies the default
+Version 1–3 `.ENG` files load with stock gearing. Version 1 supplies the default
 1,400 kg weight. On recall, an older vehicle time appears as LAST so
 you can set a fresh BEST on street tires. DYNO roller records retain
 their BEST. Loading alone leaves the original file intact.
 
-Every manual save writes a 44-byte version 3 file. The low five bits of
+Stock gearing and the legacy layout retain the older file formats.
+In a 44-byte version 3 file, the low five bits of
 the weight byte store mass in 100 kg steps, with zero for DYNO. The high
 three bits hold 1 for Street (TC off) or 2 for TC on. A little-endian
 word holds the best time in ticks, followed by the two check bytes.
+Changing final drive or engine layout uses a 46-byte version 4 file.
+A nonstock gearbox uses a 47-byte version 5 file.
 Keep a copy before replacing files used by older releases.
 
 Loading restarts in neutral. The engine, boost, limiter, pops, sound
@@ -471,13 +504,19 @@ practical subset in the DOS build.
 | Engine internals | Three base curves, live cylinder count, torque, idle, flywheel mass and redline |
 | Firing pattern and exhaust | Three pulse patterns, one exhaust control for tone and noise, switchable pops |
 | Forced induction | Natural, turbo or belt blower, adjustable boost, turbo lag, whine, hiss or flutter |
-| Transmission | Six fixed ratios, automatic clutch slip, manual clutch override, neutral, throttle latch and roller brake |
+| Transmission | Seven selectable gearbox presets, adjustable final drive, automatic clutch slip, manual clutch override, neutral, throttle latch and roller brake |
 | Limiter | Timed ignition cuts with adjustable duration or smooth RPM hold |
 | Vehicle | Adjustable mass, wheelspin, traction control, timed 0–60 runs and saved best times |
 | Measurements | Speed, estimated live and peak mechanical hp and Nm, full-load plot and RPM cursor in graphics modes |
 
 Firing patterns shape a chip effect. The model uses a torque curve for
-each engine family and keeps the final drive fixed. It omits detailed
+each engine family. CAR 3/4 adjusts final drive (2.48–5.52 in 0.04 steps);
+5/6 selects a stock six-speed, muscle wide four-speed, rally close five-speed,
+sport close six-speed, touring six-speed, 6AUTO or CVT. Gear counts, ratios and shift
+interruptions all differ. Swapping the gearbox selects neutral. 6AUTO selects drive with E
+and then shifts automatically with throttle-sensitive upshift and kickdown.
+T stages in drive. CVT adjusts the ratio continuously to hold
+a pedal-dependent engine speed; use the same drive controls. It omits detailed
 cylinder pressure, pipe acoustics and individual valve settings.
 
 ### What determines acceleration?
@@ -497,13 +536,13 @@ to reach 60 mph with TC off and **4.73 s** with TC on, using the same
 shift points. A lighter build can lose grip sooner and take longer.
 
 Each additional cylinder shifts the center of the torque curve by 100 RPM.
-The flywheel setting controls free-rev inertia. The speedometer assumes
-a 4.08 final drive and 2.00 m tire circumference. At 3,400 shaft RPM it
+The flywheel setting controls free-rev inertia. The speedometer uses reference shaft units normalized to
+a 4.08 final drive and 2.00 m tire circumference. At 3,400 normalized RPM it
 reads 100 km/h or 62 MPH. Selecting DYNO restores the original roller.
 
 These simulated 0–60 mph times use street tires with TC off. Stage with
 **T**, use full throttle and shift up 100 RPM below redline. The vehicle
-test repeats the comparison across all eight factory builds.
+test repeats the comparison across the first eight factory builds.
 
 | Build | 1,000 kg | 1,400 kg | 2,000 kg |
 | --- | ---: | ---: | ---: |
@@ -541,12 +580,14 @@ test repeats the comparison across all eight factory builds.
   The front end takes a short snapshot with the update callback deferred.
   Drawing and the peak scan happen with updates enabled. For F7, pipe.c
   plays [pre-rendered Bloodshot artwork](tools/PIPE.md) with independent
-  wheel, body, exhaust, smoke and dyno layers. It reuses the DOS garage
+  wheel, body, road, exhaust, smoke and dyno layers. It reuses the DOS garage
   workspace while the camera is active. Visual rotation is capped for
   visibility at speed. CAR reports the simulated tire and road speeds.
 * pcgfx.c converts changed areas of a 32 KiB packed dashboard into
   interleaved CGA mode 04h, planar EGA mode 0Dh, planar VGA mode 12h
-  or packed VGA mode 13h. Mode 12h doubles each pixel horizontally and
+  or packed VGA mode 13h. In CGA the F7 wheel, lamp, pavement and smoke
+  use native two-bit pixels. Two bank copies put the changing strips on
+  screen. Mode 12h doubles each pixel horizontally and
   maps every five source lines to twelve scanlines to fill a 4:3 screen.
   In EGA and mode 12h, the driver finishes all four color planes of
   each four-row band before moving down the screen. This keeps a moving
@@ -663,6 +704,15 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
   tests/grip.c motor.c track.c factory.c dyno.c -o build/grip
 ./build/grip
+for name in inset lift; do
+  cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
+    "tests/$name.c" motor.c track.c factory.c dyno.c -o "build/$name"
+  "./build/$name"
+done
+cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ilibtandy/include \
+  tests/configs.c w16/frame.c motor.c track.c factory.c dyno.c timbre.c \
+  synth.c libtandy/src/lt_chip.c -o build/configs
+./build/configs
 for layout in DOS_MODEL REV_W16; do
   cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -D"$layout" \
     tests/film.c pipe.c motor.c track.c factory.c dyno.c -o build/filmtest
@@ -682,19 +732,28 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. -Ibuild -DGUS_TEST \
 ```
 
 Run `python3 tests/panels.py` to check the banked dashboard, CAR panel,
-both F7 frame sets and background restoration.
+both F7 frame sets, the stop-lamp exposures and the ground under the tires.
+With DOSBox and Open Watcom configured, `sh tests/cga.sh` compares
+1,916 CGA camera frames and 594 dashboard and view-switch frames.
+It also times three drawing workloads. See the
+[CGA measurements](tools/PIPE.md#cga-measurements).
+
+For native PC-98 DOS, see [26K capture and verification](pc98/PCM.md).
+Run `sh tests/pc98opn.sh` to test the YM2203 register writes and
+`python3 tests/test_pc98pcm.py` to check the detector with synthetic
+samples. Use `tests/pc98pcm.py` on the WAVs from each F7 build.
 
 Run `python3 tests/effects.py` to check the five synthesized PCM clips,
 their attack and decay, the timing of the turbo flutter and the 7,200-byte
 bank size. See [W16 audio tests](w16/README.md#build-and-check) for the
 optional native helper checks.
 
-The nine C tests above also run as Watcom DOS executables. The setup test uses
+The tests use a C89 host compiler. The setup test uses
 a fresh CFGTEST directory and checks all 21,000 combinations for normal
 launches and video tests, file replacement, malformed settings and
 conflicting files. The save test creates
 a new SAVETEST directory and refuses to reuse an existing one. It checks
-old and new formats, malformed files, slot conflicts and round trips of all eight factory
+old and new formats, malformed files, slot conflicts and round trips of the first eight factory
 builds, comparing both PSG command streams under identical inputs.
 
 The engine test checks speed conversion, roller inertia, tuning limits,
@@ -702,12 +761,14 @@ boost, shifts, power, muting, key decoding and over 40,000 randomized
 steps. The vehicle test checks all 24 weight comparisons above and
 the 0–60 clock. The grip test compares traction control on and off,
 checks the driven wheel angle, brake release, load transfer and smoke
-buildup and decay. The film test checks both memory layouts through timer
-wrap, skipped frames, restaging, idle, limiter cuts and dyno changes.
+buildup and decay. The lift test drives a 1,200 kg car through takeoff,
+braking and recovery. The film test checks both memory layouts through
+timer wrap, skipped frames, repeated landings, restaging, idle, limiter
+cuts, stop-lamp changes and dyno transitions.
 See [frame comparisons](tools/PIPE.md#compare-16-bit-playback) to check
 the assembly paths against the portable renderer.
 The audio test checks OPL register writes, layered output,
-effect triggers and BLASTER parsing across all eight factory builds.
+effect triggers and BLASTER parsing across all sixteen factory builds.
 The dual-chip and GF1 tests use port sinks to check register layouts,
 pan, sustained holds through tick wrap, mute and release. The GF1 test
 also checks ULTRASND parsing, missing RAM, loop boundaries, sample

@@ -42,8 +42,8 @@ static void put(const char *path, const Byte *data, size_t len)
 
 static void verify(const char *path, const Byte *data)
 {
-    Byte buf[44];
-    size_t len = data[5] == 1 ? 41 : 44;
+    Byte buf[47];
+    size_t len = data[5] == 1 ? 41 : data[5] == 4 ? 46 : data[5] == 5 ? 47 : 44;
     FILE *fp = fopen(path, "rb");
     TEST(fp);
     TEST(fread(buf, 1, len, fp) == len);
@@ -356,6 +356,10 @@ static void grip_records(void)
     a.motor.flame=9;
     a.motor.squat=103;
     a.motor.heave=-9;
+    a.motor.road_phase=32100U;
+    a.motor.lift=AERO_AIR;
+    a.motor.air_ticks=6;
+    a.motor.clearance=5;
     TEST(!build_write(1,&a,&b));
     memcpy(data,maximum,39);
     data[5]=3;
@@ -369,6 +373,7 @@ static void grip_records(void)
     TEST(b.motor.mass==STOCK_KG && !b.motor.best);
     TEST(!b.motor.wheel && !b.motor.spin && !b.motor.tc);
     TEST(!b.motor.smoke && !b.motor.flame && !b.motor.squat && !b.motor.heave);
+    TEST(!b.motor.lift && !b.motor.air_ticks && !b.motor.clearance && !b.motor.road_phase);
 
     a=b;
     a.motor.grip=TRACTION;
@@ -402,6 +407,126 @@ static void grip_records(void)
     TEST(!remove(ENG));
 }
 
+/* v4 adds two indexed bytes after the mass/time fields. The original
+   41-byte fixture must be restored byte-for-byte when extensions reset. */
+static void drive_records(void)
+{
+    Byte data[46], bad[46];
+    Build a,original,loaded;
+    int i;
+    FILE *fp;
+    put(ENG,maximum,sizeof(maximum));
+    TEST(!build_read(1,&original));
+    TEST(original.motor.final_drive==FINAL_DRIVE_STOCK);
+    a=original;
+    a.motor.final_drive=FINAL_DRIVE_MIN;
+    TEST(!build_write(1,&a,&original));
+    TEST(!build_read(1,&loaded));
+    TEST(loaded.motor.final_drive==FINAL_DRIVE_MIN);
+    TEST(loaded.motor.grip==LEGACY_GRIP && loaded.motor.mass==STOCK_KG);
+    fp=fopen(ENG,"rb");
+    TEST(fp && fread(data,1,sizeof(data),fp)==sizeof(data));
+    TEST(getc(fp)==EOF && !fclose(fp));
+    TEST(data[5]==4 && data[42]==0 && data[43]==0);
+    TEST(data[39]==STOCK_KG/100 && !data[40] && !data[41]);
+    a=loaded;
+    a.motor.final_drive=FINAL_DRIVE_MAX;
+    a.motor.grip=TRACTION;
+    a.motor.best=MAX_TIME;
+    a.motor.mass=3000;
+    TEST(!build_write(1,&a,&loaded));
+    TEST(!build_read(1,&loaded));
+    TEST(loaded.motor.final_drive==FINAL_DRIVE_MAX &&
+         loaded.motor.best==MAX_TIME && loaded.motor.mass==3000 &&
+         loaded.motor.grip==TRACTION);
+    fp=fopen(ENG,"rb");
+    TEST(fp && fread(data,1,sizeof(data),fp)==sizeof(data));
+    TEST(getc(fp)==EOF && !fclose(fp));
+    TEST(data[5]==4 && data[42]==(FINAL_DRIVE_MAX-FINAL_DRIVE_MIN)/FINAL_DRIVE_STEP);
+    for (i=0;i<46;i++) {
+        memcpy(bad,data,sizeof(bad));
+        bad[i]^=1;
+        put(ENG,bad,sizeof(bad));
+        failed_read(1,BUILD_BAD);
+    }
+    memcpy(bad,data,sizeof(bad));
+    bad[42]=(Byte)((FINAL_DRIVE_MAX-FINAL_DRIVE_MIN)/FINAL_DRIVE_STEP+1);
+    sums(bad,44);
+    put(ENG,bad,sizeof(bad));
+    failed_read(1,BUILD_BAD);
+    memcpy(bad,data,sizeof(bad));
+    bad[43]=255;
+    sums(bad,44);
+    put(ENG,bad,sizeof(bad));
+    failed_read(1,BUILD_BAD);
+    memcpy(bad,data,sizeof(bad));
+    bad[42]=(Byte)((FINAL_DRIVE_STOCK-FINAL_DRIVE_MIN)/FINAL_DRIVE_STEP);
+    sums(bad,44); /* redundant v4, canonical encoding would be v3 */
+    put(ENG,bad,sizeof(bad));
+    failed_read(1,BUILD_BAD);
+    put(ENG,data,45);
+    failed_read(1,BUILD_BAD);
+    put(ENG,data,sizeof(data));
+    a=loaded;
+    a.motor.final_drive=FINAL_DRIVE_MIN-1;
+    TEST(build_write(1,&a,&loaded)==BUILD_BAD);
+    a.motor.final_drive=FINAL_DRIVE_MAX+1;
+    TEST(build_write(1,&a,&loaded)==BUILD_BAD);
+    a.motor.final_drive=FINAL_DRIVE_STOCK+1;
+    TEST(build_write(1,&a,&loaded)==BUILD_BAD);
+#ifdef MOTOR_CONFIG_MAX
+    a=original;
+    a.motor.config=CONFIG_V_TWIN;
+    a.motor.cylinders=2;
+    TEST(!build_write(1,&a,&loaded)); /* config alone uses v4 */
+    TEST(!build_read(1,&loaded));
+    TEST(loaded.motor.final_drive==FINAL_DRIVE_STOCK &&
+         loaded.motor.config==CONFIG_V_TWIN && loaded.motor.cylinders==2);
+    a=loaded;
+    a.motor.cylinders=3;
+    TEST(build_write(1,&a,&loaded)==BUILD_BAD);
+#endif
+    TEST(!build_write(1,&original,&loaded));
+    verify(ENG,maximum);
+    TEST(!remove(ENG));
+}
+
+static void gearbox_records(void)
+{
+    Build a,b,loaded;
+    Byte data[47],bad[47];
+    FILE *fp;
+    int k,i;
+    put(ENG,maximum,sizeof(maximum));
+    TEST(!build_read(1,&a));
+    b=a;
+    for(k=BOX_MUSCLE;k<=GEARBOX_MAX;k++) {
+        b.motor.gearbox_type=k;
+        TEST(!build_write(1,&b,&a));
+        TEST(!build_read(1,&loaded));
+        TEST(loaded.motor.gearbox_type==k);
+        a=loaded;
+    }
+    fp=fopen(ENG,"rb");
+    TEST(fp && fread(data,1,sizeof(data),fp)==sizeof(data));
+    TEST(getc(fp)==EOF && !fclose(fp));
+    TEST(data[5]==5 && data[44]==GEARBOX_MAX);
+    for(i=0;i<47;i++) {
+        memcpy(bad,data,sizeof(bad)); bad[i]^=1;
+        put(ENG,bad,sizeof(bad)); failed_read(1,BUILD_BAD);
+    }
+    memcpy(bad,data,sizeof(bad)); bad[44]=GEARBOX_MAX+1;
+    sums(bad,45); put(ENG,bad,sizeof(bad)); failed_read(1,BUILD_BAD);
+    memcpy(bad,data,sizeof(bad)); bad[44]=0;
+    sums(bad,45); put(ENG,bad,sizeof(bad)); failed_read(1,BUILD_BAD);
+    put(ENG,data,sizeof(data));
+    b=a;
+    b.motor.gearbox_type=0;
+    TEST(!build_write(1,&b,&a));
+    verify(ENG,maximum);
+    TEST(!remove(ENG));
+}
+
 int main(void)
 {
     TEST(!NEWDIR("SAVETEST"));
@@ -411,6 +536,8 @@ int main(void)
     factory();
     records();
     grip_records();
+    drive_records();
+    gearbox_records();
 #ifdef REV_W16
     w16_store_tests();
 #endif

@@ -190,7 +190,7 @@ int main(void)
         duo_open(cms,base,emit);
         quiet();
         sweep();
-        for (i=1;i<=SLOT_COUNT;i++) sequence(i);
+        for (i=1;i<=FACTORY_COUNT;i++) sequence(i);
         steady_hold();
         duo_close();
         quiet();

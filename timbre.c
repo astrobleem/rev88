@@ -5,6 +5,74 @@
 /* Signed attenuation around a four-stroke cycle. A rough idle has a
    pair of compression peaks and a longer gap on a cross-plane bank.
    Fade the deep modulation before the slowest audio clock aliases it. */
+/* Low-rate envelopes sample genuine bank/pair geometry. Audio-rate
+   cycles are supplied by chip oscillators rather than a 60 Hz impulse train.
+   Scale cycle first so every four-stroke phase product fits in 16 bits. */
+static int layout_pulse(const Motor *m)
+{
+    unsigned p=(unsigned)m->cycle, q=p>>3, t=m->ticks&7;
+    int v=0;
+    if (m->rpm>=2000) {
+        if (m->config==CONFIG_V_TWIN) return (t==0 || t==5)-(t==2 || t==7);
+        if (m->config==CONFIG_V_CROSS) return (t==1 || t==6)-(t==3 || t==7);
+        if (m->config==CONFIG_BOXER) return (t==2)-(t==5);
+        return 0;
+    }
+    switch (m->config) {
+    case CONFIG_INLINE:
+        p=q*(unsigned)m->cylinders%900U;
+        v=p<110 ? -1 : p>650 ? 1 : 0;
+        break;
+    case CONFIG_V_CROSS:
+        /* One bank of a cross-plane V8: 0, 270, 450, 540 degrees,
+           then 180 degrees until the next cycle. */
+        p-=p<2700 ? 0 : p<4500 ? 2700 : p<5400 ? 4500 : 5400;
+        v=p<430 ? -2 : p<1000 ? -1 : p>1600 ? 2 : 1;
+        break;
+    case CONFIG_V_FLAT:
+        p=q*(unsigned)(m->cylinders>>1)%900U;
+        v=p<180 ? -2 : p>685 ? 1 : 0;
+        break;
+    case CONFIG_BOXER:
+        p=q*(unsigned)(m->cylinders>>1)%900U;
+        v=p<120 ? -1 : p<450 ? 0 : p<530 ? -1 : 1;
+        break;
+    case CONFIG_V_TWIN:
+        /* 45-degree common-pin V-twin, 315/405 degree spacing. */
+        if (p>=3150) p-=3150;
+        v=p<450 ? -3 : p<1200 ? -1 : p>2400 ? 3 : 1;
+        break;
+    case CONFIG_ROTARY:
+        /* Two rotors = four events in two shaft revolutions. */
+        p=q*4U%900U;
+        v=p<160 ? -1 : p>710 ? 1 : 0;
+        break;
+    }
+    if (m->rpm>1150) v/=2;
+    return v;
+}
+
+int collector_hz(const Motor *m,int root,int old)
+{
+    switch (m->config) {
+    case CONFIG_INLINE: return root*2;
+    case CONFIG_V_CROSS: return root*3;
+    case CONFIG_V_FLAT: return root*4;
+    case CONFIG_BOXER: return root+(root>>1);
+    case CONFIG_V_TWIN: return root*2;
+    case CONFIG_ROTARY: return root*3;
+    default: return old;
+    }
+}
+
+int motor_firing(const Motor *m)
+{
+    if (m->config==CONFIG_LEGACY) return m->firing;
+    if (m->config==CONFIG_V_CROSS) return 2;
+    if (m->config==CONFIG_V_TWIN) return 1;
+    return 0;
+}
+
 int exhaust_pulse(const Motor *m)
 {
     static const signed char shape[3][8] = {
@@ -13,6 +81,7 @@ int exhaust_pulse(const Motor *m)
         { -2, 1,-1, 0, 2,-2, 1, 3 }
     };
     int v;
+    if (m->config) return layout_pulse(m);
     if (m->rpm>=2000) {
         /* At speed keep a little irregularity without sampling a
            crank-rate LFO above the Nyquist frequency. */

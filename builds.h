@@ -4,6 +4,7 @@
 #include "motor.h"
 
 #define SLOT_COUNT 8
+#define FACTORY_COUNT 16
 #define NAME_LENGTH 16
 typedef struct {
     char name[NAME_LENGTH+1];

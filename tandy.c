@@ -9,9 +9,19 @@ static struct { lt_gfx_surface screen; } app;
 #else
 #include "sb.h"
 #include "lt_dos_app.h"
+#ifdef REV_PC98
+#include "pc98/pc98.h"
+#else
 #include "speaker.h"
+#endif
 #include "synth.h"
 static lt_dos_app app = LT_DOS_APP_INITIALIZER;
+#endif
+/* REVGA uses four banks in a RAM segment based at offset zero.
+   PC-98 and W16 supply their own addresses. REV_PANEL_REFERENCE
+   keeps the ordinary painter for byte comparisons in tests/cga.sh. */
+#if defined(__WATCOMC__) && defined(PC_GRAPHICS) && !defined(REV_PC98) && !defined(REV_PANEL_REFERENCE)
+#define REV_FAST_PANEL
 #endif
 #ifdef REV_ART_BANKS
 #include "panel.h"
@@ -31,8 +41,16 @@ static int rebuild, showing_pipe;
 #elif defined(PC_GRAPHICS)
 #include "pcgfx.h"
 #define DIRTY(x,y,w,h) ga_mark(x,y,w,h)
+#ifdef REV_PANEL_REFERENCE
+#define PRESENT() do { if (!showing_pipe) ga_mark(0,0,320,200); ga_flush(); } while (0)
+#else
 #define PRESENT() ga_flush()
+#endif
+#ifdef REV_PC98
+void voice(const Motor *m) { pc98_audio_frame(m,pc98_clock()); }
+#else
 void voice(const Motor *m) { speaker_play(m); }
+#endif
 #else
 #define DIRTY(x,y,w,h) ((void)0)
 #define PRESENT() ((void)0)
@@ -141,7 +159,7 @@ int panel_open(int option)
 #endif
 #endif
     video = app.screen.pixels;
-#ifndef REV_W16
+#if !defined(REV_W16) && !defined(REV_PC98)
     speaker_stop();
 #endif
     for (y=0; y<200; ++y) row[y]=(y & 3)*8192U+(y >> 2)*160;
@@ -152,7 +170,11 @@ int panel_open(int option)
 void panel_close(void)
 {
 #ifndef REV_W16
+#ifdef REV_PC98
+    pc98_audio_stop();
+#else
     speaker_stop();
+#endif
 #ifdef PC_GRAPHICS
     ga_close();
 #else
@@ -162,34 +184,86 @@ void panel_close(void)
 #endif
 }
 
+#ifdef REV_FAST_PANEL
+/* In the DOS graphics buffer each row starts one 8 KiB
+   bank past the last. On wrap advance to the next group of four. */
+static void sprite_rows(Byte __far *dst,const Byte *src,unsigned w,unsigned h);
+#pragma aux sprite_rows = \
+    "cld" "mov bx,2000h" "sub bx,ax" "cmp ax,4" "je rpm" \
+    "next: mov cx,ax" "shr cx,1" "rep movsw" "jnc even" "movsb" \
+    "even: add di,bx" "jns same" "add di,80a0h" "same: dec dx" "jnz next" "jmp short done" \
+    "rpm: movsw" "movsw" "add di,bx" "jns again" "add di,80a0h" "again: dec dx" "jnz rpm" "done:" \
+    parm [es di] [si] [ax] [dx] modify exact [si di bx cx dx]
+static void blit(int x,int y,int bytes,int h,const Byte *sprite,int index)
+{
+    DIRTY(x,y,bytes*2,h);
+    sprite_rows(video+row[y]+(x>>1),sprite+index*(bytes*h),bytes,h);
+}
+
+/* Five rows of a three-byte glyph. Four jumps between
+   video banks always return to the same bank one bank row down. */
+static void glyph(Byte __far *dst,const Byte *src,unsigned mask);
+#pragma aux glyph = \
+    "cld" "mov cx,4" \
+    "next: lodsw" "and ax,dx" "stosw" "lodsb" "and al,dl" "stosb" \
+    "add di,1ffdh" "jns same" "add di,80a0h" "same: loop next" \
+    "lodsw" "and ax,dx" "stosw" "lodsb" "and al,dl" "stosb" \
+    parm [es di] [si] [dx] modify exact [si di ax cx]
+static void label(int x,int y,const char *s,int ink)
+{
+    Byte __far *p=video+row[y]+(x>>1);
+    unsigned mask=ink*0x1111U;
+    DIRTY(x,y,6*strlen(s),5);
+    while (*s) {
+        glyph(p,typeface+(*s++-32)*15,mask);
+        p+=3;
+    }
+}
+#else
+#ifndef REV_ART_BANKS
+/* Near sprites are already packed. Keep the usual byte tail for
+   odd-width gear glyphs. REP doesn't disturb the carry from SHR. */
+static void sprite_row(Byte __far *dst, const Byte *src, unsigned n);
+#pragma aux sprite_row = "cld" "shr cx,1" "rep movsw" "jnc done" "movsb" "done:" \
+    parm [es di] [si] [cx] modify exact [si di cx]
+#endif
+
 static void blit(int x, int y, int bytes, int h, const Byte SPRITE *sprite, int index)
 {
-    int i;
     DIRTY(x,y,bytes*2,h);
     sprite += index * (bytes * h);
+    x >>= 1;
     while (h--) {
-        Byte __far *dst = video + row[y++] + (x >> 1);
-        for (i = 0; i < bytes; ++i) *dst++ = *sprite++;
+        Byte __far *dst = video + row[y++] + x;
+#ifdef REV_ART_BANKS
+        copy_run(dst,sprite,bytes);
+#else
+        sprite_row(dst,sprite,bytes);
+#endif
+        sprite+=bytes;
     }
 }
 
 /* Packed 6x5 labels, x on a byte boundary. */
 static void label(int x, int y, const char *s, int ink)
 {
-    Byte mask = (Byte)(ink*17);
+    /* The 8086 handles odd packed addresses. Apply two ink pairs
+       at once before the last byte of each label row. */
+    unsigned mask=ink*0x1111U;
     int r;
     DIRTY(x,y,6*strlen(s),5);
     while (*s) {
-        const Byte *font = typeface + (*s++ - 32) * 15;
-        for (r = y; r < y+5; ++r) {
-            Byte __far *p = video + row[r] + (x>>1);
-            *p++ = *font++ & mask;
-            *p++ = *font++ & mask;
-            *p = *font++ & mask;
+        const Byte *font=typeface+(*s++ - 32)*15;
+        for (r=y;r<y+5;r++) {
+            Byte __far *p=video+row[r]+(x>>1);
+            *(unsigned __far *)p=*(const unsigned *)font&mask;
+            p[2]=(Byte)(font[2]&mask);
+            font+=3;
         }
-        x += 6;
+        x+=6;
     }
 }
+#endif
 
 static void number(int x, int y, int n, int digits, int ink)
 {
@@ -202,6 +276,25 @@ static void number(int x, int y, int n, int digits, int ink)
     } while (n && i);
     while (i) buf[--i] = ' ';
     label(x,y,buf,ink);
+}
+
+/* The narrow live readouts only repaint their changed suffix.
+   A change of ink or background invalidates the whole field. */
+static int live_number(int x,int y,int digits,int ink,int old,int n)
+{
+    static const unsigned place[]={1,10,100,1000};
+    if (n!=old) {
+        if (old>=0) {
+            unsigned cut=place[digits-1];
+            while (digits>1 && old/cut==n/cut) {
+                --digits;
+                x+=6;
+                cut=place[digits-1];
+            }
+        }
+        number(x,y,n,digits,ink);
+    }
+    return n;
 }
 
 static void dial(int slot, int value, int low, int high)
@@ -264,11 +357,25 @@ static void setting(int i, int value, int page, int redraw)
 
 static void vehicle(const Motor *m, int redraw)
 {
-    static int mass,last,best,elapsed,state,grip,road,tire,metric;
+    static int mass,last,best,elapsed,state,grip,road,tire,metric,ratio,box;
     int speed=motor_speed(m), rear=wheel_speed(m);
     int status=m->elapsed<0 ? 0 : m->finished ? 1 : m->elapsed ? 2 : 3;
     static const char *const lights[]={"RETRY"," DONE","  RUN","READY"};
     char s[6];
+    /* The original title is centered at x245; this covers its complete
+       five-pixel-high glyph area without changing other panel assets. */
+    if (redraw) {
+        label(180,5,"5/6 BOX             ",11);
+        label(258,5,"3/4 FD",11);
+    }
+    if (redraw || box!=m->gearbox_type) {
+        box=m->gearbox_type;
+        label(224,5,motor_gearbox_name(m),14);
+    }
+    if (redraw || ratio!=m->final_drive) {
+        motor_drive_text(ratio=m->final_drive,s);
+        label(238,17,s,14);
+    }
     if (redraw || mass!=m->mass) {
         mass=m->mass;
         dial(0,mass ? mass/100-4 : 0,0,26);
@@ -278,12 +385,14 @@ static void vehicle(const Motor *m, int redraw)
         } else label(12,46," DYNO  ",14);
     }
     if (redraw || elapsed!=m->elapsed) {
+        static char shown[5];
         int i;
         elapsed=m->elapsed;
         if (elapsed>0) track_time(elapsed,s);
         else strcpy(s," 0.00");
         for (i=0;i<5;i++) {
-            if (i==2) continue;
+            if (i==2 || (!redraw && s[i]==shown[i])) continue;
+            shown[i]=s[i];
             blit(84+14*i+(i<2 ? 0 : -6),15,6,14,clock_font,
                  s[i]==' ' ? 11 : s[i]-'0');
         }
@@ -309,14 +418,16 @@ static void vehicle(const Motor *m, int redraw)
         label(278,35,metric ? "KM/H" : "MPH ",7);
         label(278,46,metric ? "KM/H" : "MPH ",7);
     }
-    if (redraw || road!=speed) number(248,35,road=speed,3,15);
-    if (redraw || tire!=rear) number(248,46,tire=rear,3,15);
+    road=live_number(248,35,3,15,redraw ? -1 : road,speed);
+    tire=live_number(248,46,3,15,redraw ? -1 : tire,rear);
 }
 
 static void tune(const Motor *m)
 {
-    static int page=-1, timer=-2, done=-1;
+    static int page=-1, timer=-2, done=-1, rotor=-1;
     int redraw=rebuild || page!=m->page;
+    int rotating=m->config==CONFIG_ROTARY, layout_change=rotor!=rotating;
+    rotor=rotating;
     if (rebuild || timer!=m->elapsed || done!=m->finished) {
         char s[6];
         timer=m->elapsed;
@@ -334,14 +445,19 @@ static void tune(const Motor *m)
         vehicle(m,redraw);
         return;
     }
-    setting(0,page ? m->firing : m->cylinders,page,redraw);
+    setting(0,page ? m->firing : m->cylinders,page,redraw || layout_change);
+    if (!page && rotating && (redraw || layout_change)) {
+        label(2,5,"          ",0);
+        label(14,5,"ROTORS",15);
+        label(34,46,"ROT",11);
+    }
     setting(1,page ? m->exhaust : m->torque,page,redraw);
     setting(2,page ? m->lag : m->idle,page,redraw);
     setting(3,page ? m->bov : m->redline,page,redraw);
     setting(4,page ? m->whine : m->flywheel,page,redraw);
 }
 
-static void gear(int n)
+static void gear(int n,int count)
 {
     int i;
     DIRTY(276,108,32,14);
@@ -349,7 +465,7 @@ static void gear(int n)
     for (i = 0; i <= GEARS; ++i) {
         int x = i ? 278 + 12*((i-1)/2) : 290;
         int y = !i ? 115 : (i & 1) ? 110 : 119;
-        lt_gfx_rect(&app.screen,x-1,y-1,x+2,y+2,n == i ? 14 : 8);
+        lt_gfx_rect(&app.screen,x-1,y-1,x+2,y+2,n == i ? 14 : i<=count ? 8 : 0);
     }
 }
 
@@ -379,6 +495,36 @@ static void tach(int rpm, int line)
     }
 }
 
+#ifdef REV_FAST_PANEL
+/* Each word carries a 15-bit offset and the pixel parity. Wide
+   needles use adjacent scan lines. Tall needles touch adjacent
+   pixels on one row. Ink 0xc00e selects the two nibbles of 0xec,
+   and zero erases them without changing neighboring pixels. */
+static void trace_needle(Byte __far *dst, const Byte __far *src, int n,int wide,int color);
+#pragma aux trace_needle = \
+    "push bp" "push ds" "mov ds,dx" "mov dx,ax" "cld" \
+    "or bx,bx" "jnz prep" "or dl,dl" "jz tall" "mov bl,0ech" "jmp short tall" \
+    "prep: xor bp,bp" "or dx,dx" "jz wide" "mov dx,0e0c0h" "mov bp,0e0ch" \
+    "wide: lodsw" "mov di,ax" "and di,7fffh" \
+    "test ah,80h" "jz left" \
+    "mov ax,bp" "mov bl,0f0h" "jmp short plot" \
+    "left: mov ax,dx" "mov bl,0fh" \
+    "plot: and es:[di],bl" "or es:[di],ah" "add di,2000h" "jns below" "add di,80a0h" \
+    "below: and es:[di],bl" "or es:[di],al" "dec cx" "jnz wide" "jmp short done" \
+    "tall: lodsw" "mov di,ax" "and di,7fffh" "test ah,80h" "jz both" \
+    "and byte ptr es:[di],0f0h" "or es:[di],dl" "and byte ptr es:[di+1],0fh" "or es:[di+1],dh" "jmp short next" \
+    "both: mov es:[di],bl" "next: loop tall" \
+    "done: pop ds" "pop bp" \
+    parm [es di] [dx si] [cx] [bx] [ax] modify exact [ax bx cx dx si di]
+static void needle(int index,int erase)
+{
+    const Byte __far *p=hands+hand_at[index];
+    int x=p[0],y=p[1],w=p[2]&127,h=p[3];
+    int wide=p[2]<128;
+    DIRTY(x,y,w,h);
+    trace_needle(video,p+4,wide ? w : h,wide,erase ? 0 : 0xc00e);
+}
+#else
 /* The face is black between the cap and the dial. Draw in the major
    axis with the bright edge on one side of the shaft. */
 static void shaft(unsigned pos, int x, Byte c)
@@ -395,9 +541,15 @@ static void needle(int index, int erase)
     int length = ax > ay ? ax : ay;
     int x = 160, y = 119, err = length/2, i;
     Byte c = erase ? 0 : 12, edge = erase ? 0 : 14;
-    DIRTY((dx<0 ? 160+dx : 160)-1,(dy<0 ? 119+dy : 119)-1,ax+4,ay+4);
+#if defined(PC_GRAPHICS) || defined(REV_W16)
+    /* The center cap never moves. The first visible pixel is more
+       than a quarter of the way from the pivot to the tip. */
+    int start=dx/4,top=dy/4;
+    DIRTY(160+(dx<0 ? dx : start),119+(dy<0 ? dy : top),
+          ax-ax/4+2,ay-ay/4+2);
+#endif
     for (i = 0; i <= length; ++i) {
-        if (i*4 > length) {
+        if (i > (length>>2)) {
             unsigned o = row[y] + (x>>1);
             if (ax > ay) {
                 unsigned p = row[y+1] + (x>>1);
@@ -419,6 +571,7 @@ static void needle(int index, int erase)
         }
     }
 }
+#endif
 
 /* 0..8500 rpm left to right, both traces share one vertical scale.
    Cache the two curves in RAM. A moving marker restores just the
@@ -485,20 +638,19 @@ static void graph_draw(const Motor *m)
 static void bar(int x, int y, int value, int color)
 {
     int i,j;
+    if (value>16) value=16;
 #ifdef PC_GRAPHICS
     if (ga_cga()) color=15;
 #endif
     DIRTY(x,y,64,4);
-    for (i=0; i<16; ++i) {
-        Byte c = (Byte)(i<value ? color : 8);
-        for (j=0; j<4; ++j) {
-            Byte __far *p=video+row[y+j]+(x>>1)+i*2;
+    for (j=0; j<4; ++j) {
+        unsigned __far *p=(unsigned __far *)(video+row[y+j]+(x>>1));
+        unsigned on=color*0x1011U,off=0x8088U;
 #ifdef PC_GRAPHICS
-            if (color==15 && i>=value) c=(Byte)(j==3 ? 8 : 0);
+        if (color==15 && j<3) off=0;
 #endif
-            *p++=(Byte)(c*17);
-            *p=(Byte)(c<<4);
-        }
+        for (i=0;i<value;i++) *p++=on;
+        for (;i<16;i++) *p++=off;
     }
 }
 
@@ -525,7 +677,6 @@ static void speed(const Motor *m)
 
 static void switches(const Motor *m)
 {
-    static const char *const engines[] = {"PUSHROD ","INLINE  ","TWIN CAM"};
     static const char *const intake[] = {"NATURAL  ","TURBO    ","SUPERCHG "};
 #if !defined(PC_GRAPHICS) && !defined(REV_W16)
     static const char *const sounds[] = {"PSG + PC ","PSG      ","SPEAKER  ","MUTED    "};
@@ -538,14 +689,25 @@ static void switches(const Motor *m)
 #else
     static int mix=-1;
 #ifdef PC_GRAPHICS
+#ifdef REV_PC98
+    int output = m->muted ? 3 : pc98_audio_ok()?2:1;
+#else
     int output = m->muted ? 3 : 2;
+#endif
 #else
     int output = m->muted ? 3 : m->mix;
 #endif
     if (!m->muted && m->card) output=4 + m->card + 3*(card_type + m->mix*CARD_COUNT);
 #endif
-    if (rebuild) engine=ind=boost=psi=cut=soft=pops=hold=-1;
-    if (engine != m->engine) label(254,63,engines[engine=m->engine],15);
+    if (rebuild) {
+        engine=ind=boost=psi=cut=soft=pops=hold=-1;
+        label(308,63,"H",11);
+    }
+    {
+        int layout=m->engine+4*m->config+
+                   (m->config==CONFIG_V_FLAT && m->cylinders==8 ? 32 : 0);
+        if (engine!=layout) { engine=layout; label(254,63,motor_config_label(m),15); }
+    }
     if (ind != m->induction) label(254,74,intake[ind=m->induction],11);
     if (psi != m->psi) number(280,84,psi=m->psi,2,15);
     if (boost != m->boost) {
@@ -581,7 +743,11 @@ static void switches(const Motor *m)
 #else
     if (rebuild || mix!=output) {
 #ifdef PC_GRAPHICS
+#ifdef REV_PC98
+        const char *s = m->muted ? "MUTED    " : pc98_audio_name();
+#else
         const char *s = m->muted ? "MUTED    " : "SPEAKER  ";
+#endif
         lt_gfx_rect(&app.screen,238,159,249,166,0);
         DIRTY(238,159,11,7);
 #else
@@ -619,20 +785,57 @@ static void switches(const Motor *m)
 #endif
 }
 
+/* Mini road-position instrument in the unused tach bezel corner.
+   A static 24x10 outline and two dirty 2x2 footprints, no art bank. */
+static void oval_inset(const Motor *m)
+{
+    static const Byte route[64]={
+        229,230,230,231,232,232,233,234,234,235,236,237,237,238,239,239,
+        240,241,241,242,242,243,212,213,182,150,118,86,53,52,19,18,
+        18,17,17,16,15,15,14,13,13,12,11,10,10,9,8,8,
+        7,6,6,5,5,4,35,34,65,97,129,161,194,195,228,229
+    };
+    static int old=-1,ox,oy;
+    static Byte under[2];
+    int i,x,y,c;
+    c=route[m->oval_pos];
+    x=92+(c&31); y=61+(c>>5);
+    x&=~1;
+    if (!rebuild && x==ox && y==oy && old==m->mass) return;
+    if (rebuild || old<0) {
+        for (i=0;i<64;i++) {
+            c=route[i];
+            lt_gfx_put(&app.screen,92+(c&31),61+(c>>5),7);
+        }
+        DIRTY(92,61,24,10);
+    } else if (old>0) {
+        video[row[oy]+(ox>>1)]=under[0];
+        video[row[oy+1]+(ox>>1)]=under[1];
+        DIRTY(ox,oy,2,2);
+    }
+    if (m->mass) {
+        under[0]=video[row[y]+(x>>1)];
+        under[1]=video[row[y+1]+(x>>1)];
+        lt_gfx_rect(&app.screen,x,y,x+2,y+2,14);
+        DIRTY(x,y,2,2);
+    }
+    ox=x;oy=y;old=m->mass;
+}
+
 void panel_draw(const Motor *m)
 {
-    static const char *const lights[] = {" OFF ","CRANK"," RUN ","SHIFT","LIMIT","BRAKE","CLTCH","SPIN ","TC ON"};
-    static const int colors[] = {12,14,10,14,12,12,11,12,11};
-    static int oldgear=-1,gas=-1,lamp=-1,angle=-1,hp=-1,nm=-1;
+    static const char *const lights[] = {" OFF ","CRANK"," RUN ","SHIFT","LIMIT","BRAKE","CLTCH","SPIN ","TC ON","LIFT "," AIR "};
+    static const int colors[] = {12,14,10,14,12,12,11,12,11,14,12};
+    static int oldgear=-1,oldcount=-1,gas=-1,lamp=-1,angle=-1,hp=-1,nm=-1;
     int a=(m->rpm+25)/50;
-    int status = m->spin ? 7 : m->tc ? 8 : m->limiting ? 4 : m->brake ? 5 : m->clutch ? 6 :
-                 m->shift || m->rpm >= m->redline-500 ? 3 : m->state;
+    int status = m->lift==AERO_AIR ? 10 : m->lift==AERO_LIFT ? 9 : m->spin ? 7 : m->tc ? 8 : m->limiting ? 4 : m->brake ? 5 : m->clutch ? 6 :
+                 m->shift || (m->gearbox_type<BOX_AUTO && m->rpm >= m->redline-500) ? 3 : m->state;
     if (showing_pipe) {
         cockpit();
         showing_pipe=0;
         rebuild=1;
     }
-    if (rebuild) oldgear=gas=lamp=angle=hp=nm=-1;
+    if (rebuild) oldcount=oldgear=gas=lamp=angle=hp=nm=-1;
     if (angle != a) {
         if (angle>=0) needle(angle,1);
         needle(angle=a,0);
@@ -642,14 +845,16 @@ void panel_draw(const Motor *m)
         lamp=status;
         label(146,134,lights[lamp],colors[lamp]);
     }
-    if (oldgear!=m->gear) gear(oldgear=m->gear);
+    if (oldgear!=m->gear || oldcount!=motor_gear_count(m))
+        gear(oldgear=m->gear,oldcount=motor_gear_count(m));
     if (gas!=m->throttle) bar(14,148,gas=m->throttle,10);
-    if (hp!=m->hp) number(28,83,hp=m->hp,4,11);
-    if (nm!=m->nm) number(28,92,nm=m->nm,4,14);
+    hp=live_number(28,83,4,11,hp,m->hp);
+    nm=live_number(28,92,4,14,nm,m->nm);
     switches(m);
     graph_draw(m);
     speed(m);
     tune(m);
+    oval_inset(m);
     rebuild=0;
     PRESENT();
 }
@@ -722,24 +927,26 @@ void pipe_damage(int x,int y,int width,int height)
 
 void pipe_draw(const Motor *m)
 {
-    static int gear,rpm,speed,metric,light;
+    static int gear,rpm,speed,metric,light,ink;
+    int color=m->rpm>=m->redline-250 ? 12 : 15;
     int fresh=!showing_pipe;
     int road=motor_speed(m);
-    int state=!m->mass ? 4 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
+    int state=!m->mass ? 4 : m->lift==AERO_AIR ? 6 : m->lift==AERO_LIFT ? 5 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
     pipe_render(m,fresh,video,row);
     showing_pipe=1;
     if (fresh || light!=state) {
-        static const char *const tags[]={"      "," SPIN ","TC CUT","TC ON "," DYNO "};
+        static const char *const tags[]={"      "," SPIN ","TC CUT","TC ON "," DYNO "," LIFT "," AIR  "};
         light=state;
-        label(214,189,tags[state],state==1 ? 14 : 11);
+        label(214,189,tags[state],state==6 ? 12 : state==1 || state==5 ? 14 : 11);
     }
     if (fresh || gear!=m->gear) {
         gear=m->gear;
         if (gear) number(38,189,gear,1,14);
         else label(38,189,"N",14);
     }
-    if (fresh || rpm!=m->rpm) number(66,189,rpm=m->rpm,4,m->rpm>=m->redline-250 ? 12 : 15);
-    if (fresh || speed!=road) number(140,189,speed=road,3,15);
+    rpm=live_number(66,189,4,color,fresh || ink!=color ? -1 : rpm,m->rpm);
+    ink=color;
+    speed=live_number(140,189,3,15,fresh ? -1 : speed,road);
     if (fresh || metric!=m->metric) {
         metric=m->metric;
         label(164,189,metric ? "KM/H" : "MPH ",7);

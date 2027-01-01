@@ -130,6 +130,7 @@ static void key_down(HWND w,unsigned key)
             break;
         case 'G': motor_grip(&live,live.grip==TRACTION ? STREET : TRACTION); break;
         case 'I': motor_tune(&live,14); break;
+        case 'H': if (select_view(w,0)) motor_config_next(&live); break;
         case 'F': pressed|=HOLD; break;
         case 'L': pressed|=HARD_SOFT; break;
         case 'B': pressed|=POPS; break;
@@ -239,7 +240,7 @@ LONG FAR PASCAL __export WndProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
         if (ready && !paused && !in_garage && !closing) {
             advance();
 #ifdef REV_ART_STREAM
-            if(pipe_view && art_failed && select_view(w,0)) { garage_notice("F7 ART UNAVAILABLE");notice=120;panel_draw(&live);window_flush(); }
+            if(pipe_view==1 && art_failed && select_view(w,0)) { garage_notice("F7 ART UNAVAILABLE");notice=120;panel_draw(&live);window_flush(); }
 #endif
         }
         return 0;

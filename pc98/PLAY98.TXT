@@ -1,0 +1,59 @@
+REV/88 - NEC PC-9801 (native DOS experimental build)
+========================================
+Copy REV98.EXE to a DOS directory and run it from the text prompt.
+
+  REV98              Graphics with no sound
+  REV98 /26K         PC-9801-26K at 188h (explicit hardware selection)
+  REV98 /26K:88      PC-9801-26K at 088h (alternate board setting)
+
+Select only the actual port of an idle 26K board, with no sound TSR
+using it. Unknown/busy boards are left silent. No ELKS, Windows,
+external sound broker, mouse driver or setup commands are required.
+
+Use /PIPE to start in the F7 wheel and exhaust view. Add /DEMO for an
+automatic pull. /MUTE starts muted, /KMH selects metric and /TEST shows
+the video mode for six seconds or until you press a key.
+Allow about 200 KiB free conventional DOS memory.
+Use normal 640x400 PC-9801 graphics, 16-color if installed. Earlier
+8-color machines have a reduced palette. A visible graphics program,
+high-resolution PC-H98 or unknown BIOS is refused. Start from DOS.
+Escape or STOP returns to the text display; the hidden graphics
+page is used by the simulator and is not preserved as another app.
+The 26K sound engine uses direct FM exhaust pulses and effects with
+short overlapping releases to avoid clicks. Quitting silences the
+voices in use. REV98GR.EXE adds harmonic grit with the same options.
+Native DOS experimental build verified on DOSBox-X PC-98 8086,
+not yet on physical NEC hardware.
+
+Controls:
+  W / Up        throttle         S / Down       brake
+  Q / Left      downshift        E / Right      upshift
+  Space         clutch           N              neutral
+  Enter         ignition         R              reset
+  M             mute             U              MPH / km/h
+  F             hold             L              hard/soft limiter
+  B             pops             C              engine type
+  G             traction         T              stage
+  Tab           tune pages       V              vehicle menu
+  1..0, -, ^    dashboard tuning (keypad = also supported)
+  Z / X / I     tune settings
+  H             engine layout
+  Vehicle page: 3/4 final drive, 5/6 gearbox (manual/auto/CVT)
+  The dashboard oval follows actual road distance; T resets it.
+  F7 pavement moves with road speed. Hit S at speed for the
+  brake lamp and rear rise. LIFT extends the suspension. AIR
+  lifts the tires clear before they touch down and rebound.
+  F2            save             F3             load
+  F4            factory builds   F7             wheel/exhaust view
+  Space in factory list cycles the two banks of eight engines.
+  Esc / STOP    quit
+
+26K playback check
+  Run REV98 /26K /PIPE /DEMO on an idle board at 188h. For an 088h
+  board, run REV98 /26K:88 /PIPE /DEMO. Try the same options with
+  REV98GR for a grittier engine. Engine effects such as exhaust
+  pops are part of the sound. Press B to toggle them during play.
+
+  Both programs passed recorded PCM checks in DOSBox-X at both
+  ports. See pc98/PCM.md in the source tree or 26K.TXT in the F7
+  kit for the results and thresholds.

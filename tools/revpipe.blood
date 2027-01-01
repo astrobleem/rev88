@@ -442,8 +442,14 @@ priv fn rollers(r: Rear,mut s: bloodshot.Scene3D,angle: f32) {
 }
 
 priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
-    let dyno = frame>=35
-    let pose = if dyno { frame-35 } else { frame }
+    // The original spin, flash, squat and roller banks occupy f0..59.
+    // Isolate the stop light first, then solve the stance with a fixed lens.
+    let dyno = frame>=35 && frame<60
+    let pose = if frame>=60 { 0u64 } else if dyno { frame-35 } else { frame }
+    let stop = frame==60 || frame==61
+    let lifted = frame==63 || frame==65
+    let gap = if lifted { 0.040f32 } else { 0.0f32 }
+    let extension = if frame==62 || lifted { 0.014f32 } else { 0.0f32 }
     let t0 = r.lens
     let aim = vec(t0.aim_x,t0.aim_y,t0.aim_z)
     let camera = bloodshot.Camera3D {
@@ -462,7 +468,7 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
         clearcoat: 0.79, coat_roughness: 0.075
     }
     let angle = (if pose<24 { pose } else { 0u64 }).to_f32() * std.f32.TAU / 144.0
-    let wheel = at(0.0,0.348,0.0).pitch(-angle)
+    let wheel = at(0.0,0.348+gap,0.0).pitch(-angle)
     s.instance(r.tire,wheel.compose(axle(0.0)),black)
     s.instance(r.lugs,wheel,rubber)
     s.instance(r.brake,wheel.compose(axle(0.014)),alloy(0.122,0.135,0.15,0.54))
@@ -478,8 +484,9 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
     // Polished rolled lip in front of the much darker inner tube.
     // Alternate body poses for the full-size offline movie. The contact
     // points, camera and road stay fixed. Pitch around the front axle.
-    let tilt = (if pose>24 { pose-24 } else { 0u64 }).to_f32() * 0.00086
-    let body = at(0.0,0.348,-1.76).pitch(tilt).compose(at(0.0,-0.348,1.76))
+    let pitch = (if pose>24 { pose-24 } else { 0u64 }).to_f32() * 0.00086
+    let tilt = if frame==61 { -0.0068f32 } else if frame==64 { 0.0086f32 } else { pitch }
+    let body = at(0.0,0.348+gap+extension,-1.76).pitch(tilt).compose(at(0.0,-0.348,1.76))
     let tip = body.compose(bloodshot.Transform3D.align_y(vec(t0.pipe_x,t0.pipe_y,t0.pipe_z),vec(-0.025,-0.05,1.0)))
     s.instance(r.outlet,tip,nickel)
     s.instance(r.bore,tip,black)
@@ -511,10 +518,10 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
     s.instance(r.recess,body,black)
     s.instance(r.lensbox,body,alloy(0.34,0.005,0.004,0.19))
     s.instance(r.ribbon,body,bloodshot.Material3D {
-        albedo: vec(0.0,0.0,0.0), emission: vec(4.1,0.022,0.001)
+        albedo: vec(0.0,0.0,0.0), emission: if stop { vec(21.0,0.79,0.21) } else { vec(4.1,0.022,0.001) }
     })
     s.instance(r.bar,body,bloodshot.Material3D {
-        albedo: vec(0.0,0.0,0.0), emission: vec(1.88,0.003,0.001)
+        albedo: vec(0.0,0.0,0.0), emission: if stop { vec(10.5,0.082,0.018) } else { vec(1.88,0.003,0.001) }
     })
     s.instance(r.fin,body,alloy(0.051,0.058,0.074,0.239))
     s.instance(r.edge,body,chrome)
@@ -527,7 +534,7 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
         albedo: vec(0.96,0.042,0.009), metallic: 0.29, roughness: 0.321
     })
     s.instance(r.lamps,body,bloodshot.Material3D {
-        albedo: vec(0.0,0.0,0.0), emission: vec(6.7,0.136,0.01)
+        albedo: vec(0.0,0.0,0.0), emission: if stop { vec(31.0,2.9,1.6) } else { vec(6.7,0.136,0.01) }
     })
     s.instance(r.brow,body,paint)
     s.instance(r.front,body,black)
@@ -536,8 +543,8 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
     s.instance(r.plate,body.compose(at(-0.536,0.33,-0.08).scaled(0.683,0.33,1.16)),black)
     s.instance(r.tube,body.compose(at(-0.503,0.195,0.114).compose(axle(0.0))),black)
     s.instance(r.tube,body.compose(at(-0.535,0.31,0.047).compose(axle(0.0))),nickel)
-    s.instance(r.tire,at(-1.4,0.332,0.0).compose(axle(0.0)),rubber)
-    s.instance(r.tire,at(0.0,0.333,-1.76).compose(axle(0.0)),rubber)
+    s.instance(r.tire,at(-1.4,0.332+gap,0.0).compose(axle(0.0)),rubber)
+    s.instance(r.tire,at(0.0,0.333+gap,-1.76).compose(axle(0.0)),rubber)
     s.instance(r.plate,body.compose(at(-0.82,0.465,-0.725).scaled(1.49,0.36,1.85)),black)
     s.instance(r.plate,body.compose(at(-0.618,0.916,-0.184).scaled(1.55,0.34,1.15)),black)
     s.instance(r.plate,body.compose(at(-0.348,0.475,-0.981).scaled(0.944,0.519,1.122)),black)
@@ -552,6 +559,11 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
     // Dark wall beyond the sill, set back from the reflections on the lip.
     s.instance(r.plate,at(-1.4,0.33,-2.7).scaled(5.2,1.19,0.1),black)
     let up = vec(0.0,1.0,0.0)
+    // Separate grazing pass on the asphalt under the tires. A cool
+    // low strip beyond the axle only reaches the open part of the gap.
+    if frame==65 {
+        s.area_light(r.card,vec(-0.48,0.054,-0.52),vec(0.18,0.0,0.17),up,1.86,0.050,vec(2.85,5.45,10.35))
+    }
     s.area_light(r.card,vec(-1.22,1.4,1.9),aim,up,1.62,0.94,vec(39.0,26.0,19.0))
     s.area_light(r.card,vec(0.87,1.12,-0.4),aim,up,0.53,1.41,vec(10.0,19.0,34.0))
     s.area_light(r.card,vec(0.81,0.16,1.8),aim,up,1.2,0.18,vec(8.0,10.0,14.0))
@@ -630,9 +642,9 @@ priv fn film(lens: Lens) -> bloodshot.Scene<Rear> fails { bloodshot.Error } {
     }
     let seq = bloodshot.Seq.new()
     let _ = seq.beat("Roll")
-    seq.seek(bloodshot.ms(1000))
+    seq.seek(bloodshot.ms(1100))
     bloodshot.Scene<Rear> {
-        title: "REV/88", duration_ns: bloodshot.ms(1000), rig: move r, geometry: move g
+        title: "REV/88", duration_ns: bloodshot.ms(1100), rig: move r, geometry: move g
         spec: bloodshot.CanvasSpec { width_px: bloodshot.EvenPx(640u32), height_px: bloodshot.EvenPx(440u32), ..bloodshot.CanvasSpec.hd1080p60() }
         tl: seq.compile_timeline()?, audio: []
     }

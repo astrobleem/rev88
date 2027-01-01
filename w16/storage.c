@@ -7,7 +7,7 @@
 #include "storage.h"
 
 typedef unsigned char Byte;
-#define MAX_RECORD 44
+#define MAX_RECORD 47
 #define PREFS "REV88.W16"
 
 /* A bare OpenFile name can search the Windows path. Use a relative

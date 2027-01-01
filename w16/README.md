@@ -50,7 +50,11 @@ test needs simultaneous held keys because braking cancels the **F** latch.
 **G** toggles traction control anywhere on the bench. Factory engines
 start with TC off. Press **F7** to toggle the low rear three-quarter
 view. [Bloodshot frames](../tools/PIPE.md) follow wheel motion. Watch
-for idle puffs, exhaust flames, suspension travel and tire smoke. On CAR,
+for idle puffs, exhaust flames and tire smoke. Grit moves with road
+speed. **S** lights the stop lamp and unloads the rear at speed.
+During LIFT the body rises on its suspension. During AIR the tires
+leave the road. The suspension compresses again on landing. Very
+short changes can fall between GDI repaints on slower systems. On CAR,
 tap **1** until the weight reads DYNO. Press **T**, **F7** and hold **W**.
 The tire and rollers turn together without a burnout. At high speeds
 the animation slows the apparent rotation so you can see it. Use the
@@ -70,7 +74,7 @@ sh w16/check.sh
 
 Copy `build/w16/REVW16.EXE` as `revw16.exe`. The DOS build still uses
 `python3 build.py`. The host checks use a C compiler and cmp.
-They compare the two art layouts on 27 frames, exercise resource swaps
+They compare the two art layouts on 45 frames, exercise resource swaps
 and rollback, simulate GDI at four display sizes and check sound and saves.
 For an independent check with Wonderland's actual frame validator,
 AdLib renderer and speaker mapping, point the tests at a checkout of
@@ -118,16 +122,18 @@ W16SFX=/path/to/elks-w16 sh w16/check.sh
   from the engine state.
 * [packart.py](packart.py) moves the dashboard sprites and tach patches
   into one Win16 RCDATA resource. A second holds the tire, hub and drum.
-  Both are 14,696 bytes so either fits in the space the other just freed.
-  The EXE stays on disk and F7 changes banks only on a view switch.
-  Animation requires no file reads. If loading fails, the guest tries to
-  reload the previous view and closes if neither bank is available.
-  This leaves room for the native file API when the garage needs it.
+  The bench bank takes 14,656 bytes and the F7 bank takes 6,584 bytes.
+  Only the active view's bank stays loaded. During animation, the guest
+  loads one additional resource at a time for the background, rollers,
+  tread, rim or exhaust. Keep the EXE available on disk. If a bank
+  switch fails, the guest tries to reload the previous view and closes
+  if neither bank is available.
 * W16 uses its Win16 file API and the DOS .ENG codec. Existing builds get
   a verified backup during replacement because FAT lacks hard links.
   Version 1 and 2 builds load with TC off. When recalled, older vehicle
-  results appear as LAST. DYNO records keep their BEST. Manual saves
-  write the 44-byte version 3 format shared with DOS.
+  results appear as LAST. DYNO records keep their BEST. The
+  [shared save format](../README.md#save-and-load) supports nonstock
+  final drives and engine layouts in version 4 and gearboxes in version 5.
   The 10-byte REV88.W16 stores units and mute separately on normal exit
   after a change. The DOS launcher configuration stays untouched.
 
@@ -177,6 +183,13 @@ python3 w16/checkshot.py build/PIPE.RAW build/qa-vga/pipe.ppm build/qa-ega/pipe.
 ```
 
 ### F7 and garage check
+
+The F7 preview ran on ELKS under QEMU. Stock W16 displayed the CGA
+camera, acceleration and braking. The packed VGA run loaded FLIGHT 88,
+reached LIFT and AIR, braked and returned to the bench. The guest exited
+with status 0.
+
+#### Earlier F7 measurements
 
 The 86,376-byte executable ran on ELKS 0.9.2 under QEMU with a 486 CPU
 and 4 MiB of RAM. Stock W16 v0.1.3 ran the grouped camera on VGA and CGA. W16P4
