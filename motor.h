@@ -20,16 +20,31 @@
 #define CRANK 1
 #define RUN 2
 #define GEARS 6
+#define GEARBOX_MAX 6
+#define CVT_MIN 24
+#define CVT_MAX 138
+/* Stock is deliberately zero for legacy saves and exact stock physics. */
+enum { BOX_STOCK, BOX_MUSCLE, BOX_RALLY, BOX_SPORT, BOX_TOURING, BOX_AUTO, BOX_CVT };
 #define DEMO_END 870U
 #define MIX 1024
 #define ENGINES 3
 #define STOCK_KG 1400
+#define FINAL_DRIVE_MIN 248   /* ratio in hundredths */
+#define FINAL_DRIVE_STOCK 408
+#define FINAL_DRIVE_MAX 552
+#define FINAL_DRIVE_STEP 4
 #define MAX_TIME 5999
-#define SIXTY_MPH 3284  /* gearbox RPM, rounded up from 3283.06176 */
+#define SIXTY_MPH 3284  /* road-equivalent units, rounded up from 3283.06176 */
 #define VEHICLE 2
+
+/* Explicit engine layouts; zero preserves the legacy synthesizer. */
+enum { CONFIG_LEGACY, CONFIG_INLINE, CONFIG_V_CROSS, CONFIG_V_FLAT,
+       CONFIG_BOXER, CONFIG_V_TWIN, CONFIG_ROTARY };
+#define MOTOR_CONFIG_MAX 6
 
 /* Zero identifies a pre-traction record in the garage file codec. */
 enum { LEGACY_GRIP, STREET, TRACTION };
+enum { AERO_GROUND, AERO_LIFT, AERO_AIR };
 
 typedef struct {
     int mix;        /* 0 both, 1 PSG, 2 speaker */
@@ -39,18 +54,25 @@ typedef struct {
     int cylinders, torque, flywheel;  /* count, Nm, kg */
     int metric;      /* Display preference, independent of saved tunes */
     int card;        /* 0 native audio, 1 card alone, 2 layered */
-    /* Both in gearbox output RPM. Only shaft measures road motion. */
+    /* Both in 4.08-equivalent shaft RPM, i.e. normalized road or tire
+       speed. Actual gearbox output RPM depends on final_drive. Only
+       shaft measures road motion. */
     int shaft, wheel;
     int wheel_travel, wheel_phase;  /* Driven tire angle in 256 steps */
     int grip, spin, tc;  /* TC setting, actual slip and active torque cut */
+    int lift;          /* transient aerodynamic contact state; not saved */
     int squat, heave; /* Sprung body travel and rate, 32 units per display row */
     int flame;      /* Remaining jet visibility in 60 Hz ticks */
     int smoke;      /* Residual tire smoke, 0..240. Outside the save format. */
-    int gear;       /* 0 = neutral, 1..6 */
+    int gear;       /* 0 = neutral, 1..gearbox count */
+    int gearbox_type;    /* selected transmission family */
     int mass, fraction;  /* kg, fractional shaft speed. Zero kg selects the bench. */
+    int final_drive;    /* ratio in hundredths; reference 408 */
     int elapsed, finished, last, best;  /* 60 Hz ticks, -1 for void runs */
     int throttle;   /* 0..16 */
     int brake, clutch, muted;   /* booleans */
+    int cvt_ratio;   /* live CVT reduction x64; not stored in garage */
+    int auto_hold;   /* automatic shift dwell ticks, transient */
     int shift, cut, pop;        /* frames remaining */
     int soft, pops, hold, limiting;
     int cut_ticks;  /* hard ignition cut length in ticks */
@@ -62,6 +84,9 @@ typedef struct {
     int starter, coast;
     unsigned short ticks;
     int cycle;       /* four-stroke crank phase, 0..7199 tenths of a degree */
+    int config;      /* explicit layout and firing geometry */
+    unsigned oval_travel; /* road-only, 6-metre units */
+    unsigned char oval_pos; /* 64 samples around the dashboard oval */
 } Motor;
 
 void motor_init(Motor *m);
@@ -73,8 +98,15 @@ int motor_curve(const Motor *m, int rpm, int boost);
 int motor_power(int rpm, int nm);
 int motor_pressure(const Motor *m, int rpm);
 void motor_tune(Motor *m, int key);
+int motor_config_valid(int config, int cylinders);
+void motor_config_next(Motor *m);
+const char *motor_config_label(const Motor *m);
 int motor_speed(const Motor *m);
 int wheel_speed(const Motor *m);
+void motor_drive_text(int ratio, char s[5]);
+const char *motor_gearbox_name(const Motor *m);
+int motor_gear_count(const Motor *m);
+int motor_gear_ratio(const Motor *m,int gear);
 int motor_puff(const Motor *m);
 void motor_grip(Motor *m,int grip);
 int motor_pitch(const Motor *m);

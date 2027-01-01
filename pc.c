@@ -39,6 +39,7 @@ static void surround(void)
     label(6, 1, WHITE, " REV");
     label(10, 1, AQUA, "/88");
     rule(15, 1, 4, GREY);
+    label(29, 1, 0x30, " H ");
     label(32, 1, 0x30, " TAB ");
     rule(3, 7, 9, 3);
     rule(14, 7, 35, 3);
@@ -246,16 +247,19 @@ static void times(const Motor *m)
    the tires have grip to avoid a second long division on the 8088. */
 static void vehicle(const Motor *m, int redraw, int speed)
 {
-    static int mass, grip, road, tire, metric;
+    static int mass, grip, road, tire, metric, ratio, box;
     int wheel=m->wheel==m->shaft ? speed : wheel_speed(m);
     if (redraw) {
         label(3,18,AQUA,"WEIGHT");
         key(3,19,"1","-");
         key(25,19,"2","+");
+        label(24,18,AQUA,"FD");
+        label(28,19,7,"3/4");
         label(32,18,AQUA,"TRACTION");
         key(32,19," G ","TC");
         label(48,18,AQUA,"ROAD SPEED");
         label(65,18,AQUA,"TIRE SPEED");
+        label(3,20,7,"5/6 BOX");
     }
     if (redraw || mass!=m->mass) {
         char value[8]="0000 KG";
@@ -266,6 +270,15 @@ static void vehicle(const Motor *m, int redraw, int speed)
         label(16,18,GOLD,mass ? value : "   DYNO");
         rule(7,19,17,3);
         CELL(7+(mass ? (mass/100-4)*16/26 : 0),19)=INK(GOLD)|219;
+    }
+    if (redraw || box!=m->gearbox_type) {
+        box=m->gearbox_type;
+        label(11,20,GOLD,motor_gearbox_name(m));
+    }
+    if (redraw || ratio!=m->final_drive) {
+        char value[5];
+        motor_drive_text(ratio=m->final_drive,value);
+        label(27,18,GOLD,value);
     }
     if (redraw || grip!=m->grip) {
         grip=m->grip;
@@ -283,11 +296,14 @@ static void vehicle(const Motor *m, int redraw, int speed)
 static void controls(const Motor *m, int speed)
 {
     int redraw=last_page!=m->page;
+    static int rotor=-1;
+    int rotating=m->config==CONFIG_ROTARY;
+    if (rotor!=rotating) { rotor=rotating; setting[0]=-1; }
     times(m);
     if (redraw) {
         int y;
         if (last_page==VEHICLE || m->page==VEHICLE) {
-            for (y=18;y<=19;y++) {
+            for (y=18;y<=20;y++) {
                 int x;
                 for (x=3;x<77;x++) CELL(x,y)=INK(7)|32;
             }
@@ -307,7 +323,9 @@ static void controls(const Motor *m, int speed)
         fader(8, m->bov);
         fader(9, m->whine);
     } else {
+        int changed=setting[0]!=m->cylinders;
         fader(0, m->cylinders);
+        if (rotating && changed) label(3,18,7,"ROTORS   ");
         fader(1, m->torque);
         fader(2, m->idle);
         fader(3, m->redline);
@@ -360,18 +378,35 @@ static void dashboard(void)
     surround();
 }
 
+/* Single text-row oval, with half blocks selecting the near/far lane. */
+static void oval_inset(const Motor *m,int redraw)
+{
+    static int old=-1,oldmark,oldmass;
+    int half=m->oval_pos>=32, pos=m->oval_pos&31;
+    int x=23+(half ? 31-pos : pos)*15/31;
+    if (!redraw && old==x && oldmark==half && oldmass==m->mass) return;
+    if (redraw) {
+        label(17,22,7,"ROAD");
+        CELL(22,22)=INK(GREY)|186;
+        rule(23,22,16,GREY);
+        CELL(39,22)=INK(GREY)|186;
+    } else if (oldmass) CELL(old,22)=INK(GREY)|196;
+    if (m->mass) CELL(x,22)=INK(GOLD)|(half ? 223 : 220);
+    old=x;oldmark=half;oldmass=m->mass;
+}
+
 void panel_draw(const Motor *m)
 {
-    static const char *const names[] = { "PUSHROD ", "INLINE  ", "TWIN CAM" };
     static const char *const lamps[] = { "  OFF    ", "  CRANK  ", "  RUN    ",
-                                         "  SHIFT  ", "  LIMIT  ", "  SPIN   ", " TC CUT  " };
-    static const int lamp_ink[] = {0x70, 0x60, 0x20, 0x30, 0x4f, 0x60, 0x4f};
-    int i, status = m->tc ? 6 : m->spin ? 5 : m->limiting ? 4 :
+                                         "  SHIFT  ", "  LIMIT  ", "  SPIN   ", " TC CUT  ", "  LIFT   ", "   AIR   " };
+    static const int lamp_ink[] = {0x70, 0x60, 0x20, 0x30, 0x4f, 0x60, 0x4f, 0x60, 0x4f};
+    int i, status = m->lift==AERO_AIR ? 8 : m->lift==AERO_LIFT ? 7 : m->tc ? 6 : m->spin ? 5 : m->limiting ? 4 :
                     m->shift ? 3 : m->state;
     static int velocity = -1, metric = -1;
     int speed = motor_speed(m);
-    int flags = status | (m->brake << 3) | (m->clutch << 4) | (m->muted << 5)
-              | (m->soft << 6) | (m->hold << 7) | (m->pops << 8);
+    int oval_redraw=at_pipe || last_engine<0;
+    int flags = status | (m->brake << 4) | (m->clutch << 5) | (m->muted << 6)
+              | (m->soft << 7) | (m->hold << 8) | (m->pops << 9);
     static int audio=-1;
     int route=m->muted ? 3 : m->card;
     int color = m->rpm >= m->redline - 250 ? RED : AQUA;
@@ -386,11 +421,16 @@ void panel_draw(const Motor *m)
         label(15,7,AQUA,metric ? "     KM/H " : "     MPH  ");
         field(16,7,3,speed,GOLD);
     }
-    if (m->engine != last_engine) {
-        label(21, 1, GOLD, names[m->engine]);
-        last_engine = m->engine;
+    {
+        int layout=m->engine+4*m->config+
+                   (m->config==CONFIG_V_FLAT && m->cylinders==8 ? 32 : 0);
+        if (layout!=last_engine) {
+            label(21,1,GOLD,motor_config_label(m));
+            last_engine=layout;
+        }
     }
     controls(m,speed);
+    oval_inset(m,oval_redraw);
     dyno(m);
     tach((m->redline + 62) / 125, m->rpm / 125);
     digit(0, m->gear ? m->gear : 10, GOLD);
@@ -649,7 +689,7 @@ void pipe_draw(const Motor *m)
     static int rotation,nuts,fire,gear,rpm,speed,metric,light;
     static int drop,dyno,haze,roller;
     int fresh=!at_pipe || dyno!=(m->mass==0);
-    int state=!m->mass ? 4 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
+    int state=!m->mass ? 4 : m->lift==AERO_AIR ? 6 : m->lift==AERO_LIFT ? 5 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
     int phase=(m->wheel_phase*21)>>6;
     int angle=(m->wheel_phase*3)>>5;
     int puff=motor_puff(m);
@@ -673,9 +713,9 @@ void pipe_draw(const Motor *m)
         if (fresh || roller!=bar) rollers(roller=bar);
     }
     if (fresh || light!=state) {
-        static const char *const tags[]={"      "," SPIN ","TC CUT","TC ON "," DYNO "};
+        static const char *const tags[]={"      "," SPIN ","TC CUT","TC ON "," DYNO "," LIFT "," AIR  "};
         light=state;
-        label(49,23,state==1 ? GOLD : AQUA,tags[state]);
+        label(49,23,state==1 || state==5 || state==6 ? GOLD : AQUA,tags[state]);
     }
     if (fresh || gear!=m->gear) {
         gear=m->gear;

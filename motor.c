@@ -1,7 +1,34 @@
 #include "motor.h"
 
 /* Gear reduction, scaled by 64. */
-static const int ratios[] = {0, 110, 74, 54, 43, 35, 30};
+static const unsigned char ratios[][GEARS+1] = {
+    {0, 110, 74, 54, 43, 35, 30}, /* classic stock */
+    {0, 138, 92, 68, 54, 0, 0},  /* muscle wide-ratio four */
+    {0, 126, 98, 77, 61, 47, 0}, /* rally close-ratio five */
+    {0, 132, 99, 78, 64, 53, 44}, /* sport close-ratio six */
+    {0, 111, 73, 53, 40, 30, 24}, /* touring long-ratio six */
+    {0, 132, 89, 59, 43, 33, 24}, /* six-speed automatic */
+    {0, CVT_MAX, 0, 0, 0, 0, 0} /* continuously variable drive */
+};
+static const unsigned char gear_counts[] = {6,4,5,6,6,6,1};
+static const unsigned char shift_ticks[] = {8,12,4,5,9,6,3};
+static const char *const gear_names[] = {"6STK ","4WIDE","5RLY ","6SPRT","6TOUR","6AUTO","CVT  "};
+
+const char *motor_gearbox_name(const Motor *m)
+{
+    return gear_names[m->gearbox_type];
+}
+
+int motor_gear_count(const Motor *m)
+{
+    return gear_counts[m->gearbox_type];
+}
+
+int motor_gear_ratio(const Motor *m,int gear)
+{
+    if (gear==1 && m->gearbox_type==BOX_CVT) return m->cvt_ratio;
+    return ratios[m->gearbox_type][gear];
+}
 static const int idle[] = {800, 900, 1150};
 static const int limit[] = {6200, 7000, 8500};
 static const int cylinders[] = {8, 6, 4};
@@ -18,6 +45,7 @@ static int chase(int n, int target, int up, int down)
 void motor_preset(Motor *m, int engine)
 {
     m->engine = engine;
+    m->config = CONFIG_LEGACY;
     m->idle = idle[engine];
     m->redline = limit[engine];
     m->cylinders = cylinders[engine];
@@ -35,6 +63,8 @@ void motor_preset(Motor *m, int engine)
     m->whine = engine == 0 ? 3 : 4;
     m->page = 0;
     m->mass = STOCK_KG;
+    m->final_drive = FINAL_DRIVE_STOCK;
+    m->gearbox_type = BOX_STOCK;
     m->best = 0;
 }
 
@@ -42,13 +72,14 @@ static void start(Motor *m)
 {
     track_reset(m);
     m->wheel=m->wheel_phase=m->wheel_travel=m->tc=m->spin=m->smoke=m->flame=0;
-    m->squat=m->heave=0;
+    m->squat=m->heave=m->lift=0;
     m->fraction = 0;
     m->state = CRANK;
     m->cycle = 0;
     m->starter = 29;
     m->gear = m->shaft = m->rpm = m->throttle = 0;
-    m->brake = m->clutch = m->shift = m->cut = 0;
+    m->brake = m->clutch = m->shift = m->cut = m->auto_hold = 0;
+    m->cvt_ratio=CVT_MAX;
     m->boost = m->coast = m->pop = m->limiting = m->hold = 0;
     m->hp = m->nm = m->peak_nm = m->peak_hp = 0;
     m->vent = m->spool = 0;
@@ -83,6 +114,39 @@ void motor_stage(Motor *m)
     m->gear=1;
 }
 
+int motor_config_valid(int config, int cylinders)
+{
+    if (cylinders<1 || cylinders>12 || config<0 || config>MOTOR_CONFIG_MAX)
+        return 0;
+    if (config==CONFIG_V_CROSS) return cylinders==8;
+    if (config==CONFIG_V_FLAT || config==CONFIG_BOXER)
+        return cylinders>=4 && !(cylinders&1);
+    if (config==CONFIG_V_TWIN || config==CONFIG_ROTARY) return cylinders==2;
+    return 1;
+}
+
+void motor_config_next(Motor *m)
+{
+    if (++m->config>MOTOR_CONFIG_MAX) m->config=CONFIG_LEGACY;
+    if (!motor_config_valid(m->config,m->cylinders)) {
+        if (m->config==CONFIG_V_CROSS) m->cylinders=8;
+        else if (m->config>=CONFIG_V_TWIN) m->cylinders=2;
+        else m->cylinders=6;
+    }
+    m->fraction=0;
+    track_edit(m);
+}
+
+const char *motor_config_label(const Motor *m)
+{
+    static const char *const base[]={"PUSHROD ","INLINE  ","TWIN CAM"};
+    static const char *const layout[]={"","INLINE  ","CROSS V8","EVEN-V  ",
+                                     "BOXER   ","45 VTWIN","2-ROTOR "};
+    if (!m->config) return base[m->engine];
+    if (m->config==CONFIG_V_FLAT && m->cylinders==8) return "FLAT V8 ";
+    return layout[m->config];
+}
+
 void motor_tune(Motor *m, int key)
 {
     int dir = (key & 1) ? 1 : -1;
@@ -98,10 +162,24 @@ void motor_tune(Motor *m, int key)
         setting=&m->psi;
         value=adjust(*setting,dir,0,20);
     } else if (m->page==VEHICLE) {
-        if (key>1) return;
-        setting=&m->mass;
-        value=adjust(*setting,dir*100,0,3000);
-        if (value<500) value=dir<0 ? 0 : 500;
+        if (key<2) {
+            setting=&m->mass;
+            value=adjust(*setting,dir*100,0,3000);
+            if (value<500) value=dir<0 ? 0 : 500;
+        } else if (key<4) {
+            setting=&m->final_drive;
+            value=adjust(*setting,dir*FINAL_DRIVE_STEP,FINAL_DRIVE_MIN,FINAL_DRIVE_MAX);
+        } else if (key<6) {
+            setting=&m->gearbox_type;
+            value=adjust(*setting,dir,BOX_STOCK,GEARBOX_MAX);
+            /* A gearbox swap is a bench edit. Uncouple to preserve
+               actual road motion and prevent a dangerous over-rev. */
+            if (*setting!=value) {
+                m->gear=0;
+                m->shift=m->cut=m->auto_hold=0;
+                m->cvt_ratio=CVT_MAX;
+            }
+        } else return;
     } else if (m->page) {
         switch (key / 2) {
         case 0: m->firing = adjust(m->firing,dir,0,2); return;
@@ -111,7 +189,13 @@ void motor_tune(Motor *m, int key)
         default: m->whine = adjust(m->whine,dir,0,5); return;
         }
     } else switch (key / 2) {
-    case 0: setting=&m->cylinders; value=adjust(*setting,dir,1,12); break;
+    case 0:
+        setting=&m->cylinders;
+        if (m->config==CONFIG_V_FLAT || m->config==CONFIG_BOXER)
+            value=adjust(*setting,dir*2,4,12);
+        else value=adjust(*setting,dir,1,12);
+        if (!motor_config_valid(m->config,value)) return;
+        break;
     case 1: setting=&m->torque; value=adjust(*setting,dir*25,100,700); break;
     case 2: setting=&m->idle; value=adjust(*setting,dir*50,600,1600); break;
     case 3: setting=&m->redline; value=adjust(*setting,dir*100,4000,8500); break;
@@ -122,16 +206,17 @@ void motor_tune(Motor *m, int key)
         if (!m->mass) {
             /* A hot road tire can go straight onto the rollers. */
             m->wheel=m->shaft;
-            m->tc=m->spin=m->smoke=m->squat=m->heave=0;
+            m->tc=m->spin=m->smoke=m->squat=m->heave=m->lift=0;
         }
         m->fraction=0;
         track_edit(m);
     }
 }
 
-/* The roller follows gearbox output even with the clutch open. A 2 m
-   tire and 4.08:1 final drive give 34 shaft rpm per km/h, or about
-   54.718 per mph. Only the foreground display calls this function. */
+/* A 2 m tire gives 34 reference-RPM per km/h, or about 54.718
+   per mph. Keeping road/wheel state normalized to the original 4.08
+   axle prevents a tune from instantaneously changing vehicle velocity.
+   Only the foreground display calls speed(). */
 static int speed(int rpm,int metric)
 {
     if (metric) return (rpm+17)/34;
@@ -141,11 +226,20 @@ static int speed(int rpm,int metric)
 int motor_speed(const Motor *m) { return speed(m->shaft,m->metric); }
 int wheel_speed(const Motor *m) { return speed(m->wheel,m->metric); }
 
+void motor_drive_text(int ratio,char s[5])
+{
+    s[0]=(char)('0'+ratio/100);
+    s[1]='.';
+    s[2]=(char)('0'+ratio/10%10);
+    s[3]=(char)('0'+ratio%10);
+    s[4]=0;
+}
+
 void motor_grip(Motor *m,int grip)
 {
     if (m->grip==grip) return;
     m->grip=grip;
-    m->wheel=m->shaft;
+    if (m->lift!=AERO_AIR) m->wheel=m->shaft;
     m->tc=m->spin=m->fraction=0;
     track_edit(m);
 }
@@ -155,18 +249,42 @@ void motor_grip(Motor *m,int grip)
 int motor_pitch(const Motor *m)
 {
     int rate = (m->rpm / 12) * m->cylinders;
-    int hz=m->engine==2 ? rate/10 : rate/20;
+    int hz;
+    if (!m->config) hz=m->engine==2 ? rate/10 : rate/20;
+    else if (m->config==CONFIG_ROTARY) hz=rate/5; /* two rotors, each one firing per shaft revolution */
+    else if (m->config==CONFIG_INLINE) hz=rate/10;
+    else hz=rate/20; /* distinct bank or pair-cycle fundamental */
     /* Lift the sub-bass progressively. Above 128 Hz the firing
        harmonics follow the shaft exactly, even during boost changes. */
     if (hz<128) hz+=16-(hz>>3);
     return hz;
 }
 
-/* Two small products instead of a long multiply in the timer. */
-static int coupled(int shaft, int gear)
+/* Keep the original two-product hot path exactly at stock gearing.
+   Else scale the gearbox reduction by actual/reference axle ratio.
+   At high road speeds, first gear can imply more than 32767 rpm;
+   saturation keeps the real-mode over-rev test and cap safe. */
+static int coupled(const Motor *m,int shaft,int gear)
 {
-    int k = ratios[gear];
-    return (shaft >> 6) * k + (((shaft & 63) * k) >> 6);
+    int k=motor_gear_ratio(m,gear);
+    long rpm;
+    if (m->final_drive==FINAL_DRIVE_STOCK) {
+        /* All stock ratios fit signed arithmetic at the 19000 cap.
+           Shorter optional ratios can exceed 32767 on a downshift. */
+        unsigned scaled=(unsigned)(shaft >> 6)*k+(((shaft&63)*k)>>6);
+        return scaled>32767U ? 32767 : (int)scaled;
+    }
+    rpm=(long)shaft*k*m->final_drive/(64L*FINAL_DRIVE_STOCK);
+    return rpm>32767L ? 32767 : (int)rpm;
+}
+
+static int axle_limit(const Motor *m)
+{
+    int k=motor_gear_ratio(m,m->gear);
+    if (m->final_drive==FINAL_DRIVE_STOCK)
+        return (int)((long)m->redline*64/k);
+    return (int)((long)m->redline*64*FINAL_DRIVE_STOCK /
+                 ((long)k*m->final_drive));
 }
 
 static void gearbox(Motor *m, int keys)
@@ -174,17 +292,56 @@ static void gearbox(Motor *m, int keys)
     int gear = m->gear;
     if (keys & NEUTRAL) gear = 0;
     else if (keys & SHIFT_UP) {
-        if (gear < GEARS) ++gear;
+        if (gear < motor_gear_count(m)) ++gear;
     } else if ((keys & SHIFT_DN) && gear > 0) --gear;
     if (gear == m->gear) return;
     /* Reject downshifts that would mechanically over-rev the motor. */
     if (gear && gear < m->gear &&
-        coupled(m->wheel, gear) > m->redline + 120) return;
-    m->shift = gear ? 8 : 0;
+        coupled(m,m->wheel,gear) > m->redline + 120) return;
+    m->shift = gear ? shift_ticks[m->gearbox_type] : 0;
     m->cut = 0;
-    m->pop = gear && m->pops && m->rpm > 3400 ? 3 : 0;
+    m->pop = gear && m->gearbox_type!=BOX_CVT && m->pops && m->rpm > 3400 ? 3 : 0;
     if (m->induction == 1 && m->boost > 6) m->vent = 20;
     m->gear = gear;
+    if (m->gearbox_type==BOX_AUTO) m->auto_hold=24;
+}
+
+/* D is entered with an upshift from neutral. The real ratios then
+   change automatically: light-load early shifts, full-throttle
+   kickdown, a dwell after every shift and an over-rev guard. */
+static void automatic(Motor *m,int keys)
+{
+    int band,up,down,predicted;
+    if (m->auto_hold) --m->auto_hold;
+    if (!m->gear || m->shift || m->auto_hold || m->clutch ||
+        (keys & (SHIFT_UP|SHIFT_DN|NEUTRAL))) return;
+    band=(m->redline-m->idle)/8;
+    up=m->idle+band*(m->throttle>=12 ? 7 : 4);
+    down=m->idle+band*(m->throttle>=12 ? 4 : 1);
+    if (m->gear<motor_gear_count(m) && m->rpm>=up) {
+        /* Don't shift just because the unloaded engine has flared. */
+        if (coupled(m,m->shaft,m->gear)>=up-350)
+            gearbox(m,SHIFT_UP);
+    } else if (m->gear>1 && m->rpm<down) {
+        predicted=coupled(m,m->wheel,m->gear-1);
+        if (predicted<up-band || m->wheel<32)
+            gearbox(m,SHIFT_DN);
+    }
+}
+
+/* Continuously variable reduction: track a pedal-dependent target
+   RPM with hysteresis and a bounded mechanical sweep. At a stop the
+   pulleys return to high reduction. No stepped shift interruption. */
+static void variable_drive(Motor *m)
+{
+    int target,actual;
+    if (!m->gear || m->clutch || m->shift) return;
+    target=m->idle+(m->redline-m->idle)/20*(2+m->throttle);
+    actual=coupled(m,m->wheel,m->gear);
+    if (actual>target+160)
+        m->cvt_ratio=adjust(m->cvt_ratio,-2,CVT_MIN,CVT_MAX);
+    else if (actual<target-160)
+        m->cvt_ratio=adjust(m->cvt_ratio,1,CVT_MIN,CVT_MAX);
 }
 
 static void induction(Motor *m)
@@ -206,10 +363,33 @@ static void induction(Motor *m)
    tires. A front line lock unloads the rears. Once sliding, the lower
    sliding force accelerates the car and excess torque spins the wheels.
    64 is half the effective rotating mass reflected at the road. */
-static int tire_force(Motor *m,int force,int locked)
+/* Generic road-car body: pressure grows with squared airspeed.
+   Below 64 m/s leave the original drivetrain unchanged. In stable
+   attitude the body develops modest lift. When the pressure can
+   support the mass at an exposed underbody angle, model a sudden
+   nose-up instability (no full pitch/flight simulation). The higher
+   lift coefficient then persists until pressure has dropped by 1/16.
+   Without that change of attitude, reducing grip smoothly to zero
+   makes it impossible to ever reach takeoff under engine power.
+   v*v fits signed int16 throughout the original road-speed range. */
+static int road_load(Motor *m,int v)
 {
-    int peak=m->mass*(locked ? 4 : 6);
-    int sliding=peak-m->mass;
+    int pressure=v>64 ? (v*v-4096)/10 : 0;
+    if (pressure>=m->mass ||
+        (m->lift==AERO_AIR && pressure>m->mass-m->mass/16)) {
+        m->lift=AERO_AIR;
+        return 0;
+    }
+    m->lift=pressure>=m->mass/2 ||
+        (m->lift!=AERO_GROUND && pressure>=m->mass/3) ?
+        AERO_LIFT : AERO_GROUND;
+    return m->mass-pressure/5;
+}
+
+static int tire_force(Motor *m,int force,int locked,int normal)
+{
+    int peak=normal*(locked ? 4 : 6);
+    int sliding=peak-normal;
     if (m->grip==TRACTION) {
         if (force<=peak) return force;
         m->tc=1;
@@ -262,6 +442,7 @@ static void spring(Motor *m,int force,int locked)
 void motor_step(Motor *m, int keys)
 {
     int gas, locked, engaged, drive, accel, target, load, rpm, full, before;
+    int normal=0;
     ++m->ticks;
     if (keys & MUTE) m->muted = !m->muted;
     if (keys & MIX) m->mix = (m->mix + 1) % 3;
@@ -301,6 +482,8 @@ void motor_step(Motor *m, int keys)
         }
         return;
     }
+    if (m->gearbox_type==BOX_AUTO) automatic(m,keys);
+    else if (m->gearbox_type==BOX_CVT) variable_drive(m);
     if (m->throttle == 13 && !gas) {
         if (m->rpm > 3000) m->coast = 18;
         if (m->induction == 1 && m->boost > 6) m->vent = 20;
@@ -320,27 +503,60 @@ void motor_step(Motor *m, int keys)
     before=m->shaft;
     m->tc=0;
     if (m->mass) {
-        /* Tractive force in newtons, including final drive and losses.
-           122.4 shaft RPM per m/s at 60 Hz gives approximately 2 RPM
-           per tick per m/s^2. Retain the division remainder so even a
-           heavy car coasts and accelerates smoothly on an 8088. */
+        /* Tractive force in newtons includes actual gearing and losses.
+           122.4 normalized RPM per m/s at 60 Hz gives approximately 2
+           units/tick per m/s^2. Integrate road speed, not physical shaft
+           RPM, so changing the axle cannot change inertia or drag. */
         int v=m->shaft/122, divisor=m->mass/2;
-        int force=engaged ? 11*coupled(load,m->gear) : 0;
-        force=tire_force(m,force,locked);
+        int geared=engaged ? coupled(m,load,m->gear) : 0;
+        /* Bound newtons before the existing slip/grip clamp: maximum
+           boost and short final drive may exceed a 16-bit signed int. */
+        int force=geared>32767/11 ? 32767 : 11*geared;
+        normal=road_load(m,v);
+        if (!normal) {
+            /* Free wheel accelerates under engine torque or slows on
+               the brake, but cannot accelerate the vehicle. */
+            int delta=force/64;
+            if (m->brake) delta-=140;
+            else if (!drive) delta-=2;
+            m->wheel=adjust(m->wheel,delta,0,19000);
+            force=0;
+        } else {
+            /* A landing or downhill overspeed must not snap road speed
+               to the redline in one tick. Unload an over-revving gear. */
+            if (normal<m->mass && engaged &&
+                coupled(m,m->shaft,m->gear)>m->redline+120) {
+                engaged=0;
+                force=0;
+            }
+            force=tire_force(m,force,locked,normal);
+        }
         spring(m,force,locked);
-        if (m->tc) load=2*(int)((unsigned)(force/22)*64U/ratios[m->gear]);
-        force-=m->mass/8 + v*v/3;
-        if (engaged && !drive) force-=180;
+        if (m->tc) {
+            /* Convert axle force back to engine torque for the dial. */
+            if (m->final_drive==FINAL_DRIVE_STOCK)
+                load=2*(int)((unsigned)(force/22)*64U/motor_gear_ratio(m,m->gear));
+            else load=2*(int)((long)(force/22)*64*FINAL_DRIVE_STOCK /
+                              ((long)motor_gear_ratio(m,m->gear)*m->final_drive));
+        }
+        force-=normal/8 + v*v/3;
+        if (normal && engaged && !drive) force-=180;
         force+=m->fraction;
         accel=force/divisor;
         m->fraction=force-accel*divisor;
-        if (m->brake) accel-=22;
+        if (m->brake) {
+            if (normal==m->mass) accel-=22;
+            else accel-=(int)((unsigned)normal*11U/(unsigned)divisor);
+        }
     } else {
         /* Original unloaded roller. No road contact or load transfer. */
-        m->smoke=m->squat=m->heave=0;
+        m->smoke=m->squat=m->heave=m->lift=0;
         accel = -2;
         if (engaged) {
-            accel += ((load / 8) * ratios[m->gear]) >> 7;
+            if (m->final_drive==FINAL_DRIVE_STOCK)
+                accel += ((load / 8) * motor_gear_ratio(m,m->gear)) >> 7;
+            else accel+=(int)((long)(load/8)*motor_gear_ratio(m,m->gear)*m->final_drive /
+                              (128L*FINAL_DRIVE_STOCK));
             if (!drive) accel -= 8;
             if (m->cut) accel -= 20;
         }
@@ -348,13 +564,13 @@ void motor_step(Motor *m, int keys)
     }
     if (locked) m->fraction=m->shaft=0;
     else m->shaft=adjust(m->shaft,accel,0,19000);
-    if (m->grip==TRACTION || !m->mass || m->wheel<m->shaft)
+    if (m->lift!=AERO_AIR && (m->grip==TRACTION || !m->mass || m->wheel<m->shaft))
         m->wheel=m->shaft;
     if (engaged) {
-        target = coupled(m->wheel,m->gear);
+        target = coupled(m,m->wheel,m->gear);
         if (target > m->redline) {
-            m->wheel = (int)((long)m->redline * 64 / ratios[m->gear]);
-            if (m->shaft>m->wheel) m->shaft=m->wheel;
+            m->wheel = axle_limit(m);
+            if (m->lift!=AERO_AIR && normal==m->mass && m->shaft>m->wheel) m->shaft=m->wheel;
             target = m->redline;
         }
         if (target < m->idle + drive * 75) target = m->idle + drive * 75;
@@ -362,7 +578,7 @@ void motor_step(Motor *m, int keys)
     } else if (m->cut) {
         rpm -= 115;
     } else if (m->shift && !m->clutch) {
-        rpm = chase(rpm,coupled(m->wheel,m->gear),270,154);
+        rpm = chase(rpm,coupled(m,m->wheel,m->gear),270,154);
     } else {
         int force = load * 4 + drive * 40;
         int loss = 216 + (rpm >> 7) * 6 + (drive ? 0 : 312);
@@ -370,8 +586,9 @@ void motor_step(Motor *m, int keys)
         rpm += (force-loss) / m->flywheel;
     }
     if (!m->shaft && m->fraction<0) m->fraction=0;
-    /* One turn is 60 ticks * 60 seconds * 4.08 final drive.
-       Use unsigned arithmetic for the 16-bit intermediate sum. */
+    /* One wheel revolution is 60 ticks * 60 seconds * the 4.08
+       reference ratio. Normalized wheel units already encode its true
+       angular speed; a tune never changes visual tire angle directly. */
     {
         unsigned rev=m->wheel_travel+(unsigned)m->wheel;
         while (rev>=14688) rev-=14688;
@@ -381,13 +598,13 @@ void motor_step(Motor *m, int keys)
     }
     /* Light the existing indicator around 2 mph of slip. Use a lower
        release threshold (1 mph) to prevent chatter near breakaway. */
-    m->spin=m->wheel-m->shaft >= (m->spin ? 55 : 110);
+    m->spin=m->lift!=AERO_AIR && m->wheel-m->shaft >= (m->spin ? 55 : 110);
     /* Slip heats the contact patch. Ignore chirps under about 8 mph.
        Build up over a sustained slide and let the cloud disperse after
        the tire hooks up. Airflow clears it faster as road speed rises. */
     if (m->smoke || m->spin) {
         int slip=m->wheel-m->shaft;
-        int target=slip>440 ? (slip-440)>>3 : 0;
+        int target=m->lift!=AERO_AIR && slip>440 ? (slip-440)>>3 : 0;
         if (target>240) target=240;
         m->smoke=chase(m->smoke,target,1+(target>>6),3+(m->shaft>>9));
     }

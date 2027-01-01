@@ -82,6 +82,7 @@ void w16_store_tests(void)
     next=first;
     next.motor.mass=900;
     next.motor.best=107;
+    next.motor.final_drive=FINAL_DRIVE_MIN;
     failures=1;
     TEST(build_write(1,&first,NULL)==BUILD_IO);
     TEST(build_read(1,&loaded)==BUILD_EMPTY);
@@ -89,7 +90,8 @@ void w16_store_tests(void)
     for (i=1;i<=2;i++) {
         failures=i; /* short backup, then short replacement */
         TEST(build_write(1,&next,&first)==BUILD_IO);
-        TEST(!build_read(1,&loaded) && loaded.motor.mass==STOCK_KG);
+        TEST(!build_read(1,&loaded) && loaded.motor.mass==STOCK_KG &&
+             loaded.motor.final_drive==FINAL_DRIVE_STOCK);
     }
     failures=6; /* successful backup, failed replacement and rollback */
     TEST(build_write(1,&next,&first)==BUILD_IO);
@@ -99,7 +101,7 @@ void w16_store_tests(void)
     TEST(!build_read(1,&loaded) && !strcmp(loaded.name,first.name));
     TEST(!build_write(1,&next,&loaded));
     TEST(!build_read(1,&loaded) && loaded.motor.best==107 &&
-         loaded.motor.mass==900);
+         loaded.motor.mass==900 && loaded.motor.final_drive==FINAL_DRIVE_MIN);
     TEST(!remove("REV88-1.ENG"));
     puts("Win16 preferences, short writes and backup recovery passed.");
 }

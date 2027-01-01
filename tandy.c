@@ -9,7 +9,11 @@ static struct { lt_gfx_surface screen; } app;
 #else
 #include "sb.h"
 #include "lt_dos_app.h"
+#ifdef REV_PC98
+#include "pc98/pc98.h"
+#else
 #include "speaker.h"
+#endif
 #include "synth.h"
 static lt_dos_app app = LT_DOS_APP_INITIALIZER;
 #endif
@@ -32,7 +36,11 @@ static int rebuild, showing_pipe;
 #include "pcgfx.h"
 #define DIRTY(x,y,w,h) ga_mark(x,y,w,h)
 #define PRESENT() ga_flush()
+#ifdef REV_PC98
+void voice(const Motor *m) { pc98_audio_frame(m,pc98_clock()); }
+#else
 void voice(const Motor *m) { speaker_play(m); }
+#endif
 #else
 #define DIRTY(x,y,w,h) ((void)0)
 #define PRESENT() ((void)0)
@@ -141,7 +149,7 @@ int panel_open(int option)
 #endif
 #endif
     video = app.screen.pixels;
-#ifndef REV_W16
+#if !defined(REV_W16) && !defined(REV_PC98)
     speaker_stop();
 #endif
     for (y=0; y<200; ++y) row[y]=(y & 3)*8192U+(y >> 2)*160;
@@ -152,7 +160,11 @@ int panel_open(int option)
 void panel_close(void)
 {
 #ifndef REV_W16
+#ifdef REV_PC98
+    pc98_audio_stop();
+#else
     speaker_stop();
+#endif
 #ifdef PC_GRAPHICS
     ga_close();
 #else
@@ -264,11 +276,25 @@ static void setting(int i, int value, int page, int redraw)
 
 static void vehicle(const Motor *m, int redraw)
 {
-    static int mass,last,best,elapsed,state,grip,road,tire,metric;
+    static int mass,last,best,elapsed,state,grip,road,tire,metric,ratio,box;
     int speed=motor_speed(m), rear=wheel_speed(m);
     int status=m->elapsed<0 ? 0 : m->finished ? 1 : m->elapsed ? 2 : 3;
     static const char *const lights[]={"RETRY"," DONE","  RUN","READY"};
     char s[6];
+    /* The original title is centered at x245; this covers its complete
+       five-pixel-high glyph area without changing other panel assets. */
+    if (redraw) {
+        label(180,5,"5/6 BOX             ",11);
+        label(258,5,"3/4 FD",11);
+    }
+    if (redraw || box!=m->gearbox_type) {
+        box=m->gearbox_type;
+        label(224,5,motor_gearbox_name(m),14);
+    }
+    if (redraw || ratio!=m->final_drive) {
+        motor_drive_text(ratio=m->final_drive,s);
+        label(238,17,s,14);
+    }
     if (redraw || mass!=m->mass) {
         mass=m->mass;
         dial(0,mass ? mass/100-4 : 0,0,26);
@@ -315,8 +341,10 @@ static void vehicle(const Motor *m, int redraw)
 
 static void tune(const Motor *m)
 {
-    static int page=-1, timer=-2, done=-1;
+    static int page=-1, timer=-2, done=-1, rotor=-1;
     int redraw=rebuild || page!=m->page;
+    int rotating=m->config==CONFIG_ROTARY, layout_change=rotor!=rotating;
+    rotor=rotating;
     if (rebuild || timer!=m->elapsed || done!=m->finished) {
         char s[6];
         timer=m->elapsed;
@@ -334,14 +362,19 @@ static void tune(const Motor *m)
         vehicle(m,redraw);
         return;
     }
-    setting(0,page ? m->firing : m->cylinders,page,redraw);
+    setting(0,page ? m->firing : m->cylinders,page,redraw || layout_change);
+    if (!page && rotating && (redraw || layout_change)) {
+        label(2,5,"          ",0);
+        label(14,5,"ROTORS",15);
+        label(34,46,"ROT",11);
+    }
     setting(1,page ? m->exhaust : m->torque,page,redraw);
     setting(2,page ? m->lag : m->idle,page,redraw);
     setting(3,page ? m->bov : m->redline,page,redraw);
     setting(4,page ? m->whine : m->flywheel,page,redraw);
 }
 
-static void gear(int n)
+static void gear(int n,int count)
 {
     int i;
     DIRTY(276,108,32,14);
@@ -349,7 +382,7 @@ static void gear(int n)
     for (i = 0; i <= GEARS; ++i) {
         int x = i ? 278 + 12*((i-1)/2) : 290;
         int y = !i ? 115 : (i & 1) ? 110 : 119;
-        lt_gfx_rect(&app.screen,x-1,y-1,x+2,y+2,n == i ? 14 : 8);
+        lt_gfx_rect(&app.screen,x-1,y-1,x+2,y+2,n == i ? 14 : i<=count ? 8 : 0);
     }
 }
 
@@ -525,7 +558,6 @@ static void speed(const Motor *m)
 
 static void switches(const Motor *m)
 {
-    static const char *const engines[] = {"PUSHROD ","INLINE  ","TWIN CAM"};
     static const char *const intake[] = {"NATURAL  ","TURBO    ","SUPERCHG "};
 #if !defined(PC_GRAPHICS) && !defined(REV_W16)
     static const char *const sounds[] = {"PSG + PC ","PSG      ","SPEAKER  ","MUTED    "};
@@ -538,14 +570,25 @@ static void switches(const Motor *m)
 #else
     static int mix=-1;
 #ifdef PC_GRAPHICS
+#ifdef REV_PC98
+    int output = m->muted ? 3 : pc98_audio_ok()?2:1;
+#else
     int output = m->muted ? 3 : 2;
+#endif
 #else
     int output = m->muted ? 3 : m->mix;
 #endif
     if (!m->muted && m->card) output=4 + m->card + 3*(card_type + m->mix*CARD_COUNT);
 #endif
-    if (rebuild) engine=ind=boost=psi=cut=soft=pops=hold=-1;
-    if (engine != m->engine) label(254,63,engines[engine=m->engine],15);
+    if (rebuild) {
+        engine=ind=boost=psi=cut=soft=pops=hold=-1;
+        label(308,63,"H",11);
+    }
+    {
+        int layout=m->engine+4*m->config+
+                   (m->config==CONFIG_V_FLAT && m->cylinders==8 ? 32 : 0);
+        if (engine!=layout) { engine=layout; label(254,63,motor_config_label(m),15); }
+    }
     if (ind != m->induction) label(254,74,intake[ind=m->induction],11);
     if (psi != m->psi) number(280,84,psi=m->psi,2,15);
     if (boost != m->boost) {
@@ -581,7 +624,11 @@ static void switches(const Motor *m)
 #else
     if (rebuild || mix!=output) {
 #ifdef PC_GRAPHICS
+#ifdef REV_PC98
+        const char *s = m->muted ? "MUTED    " : pc98_audio_name();
+#else
         const char *s = m->muted ? "MUTED    " : "SPEAKER  ";
+#endif
         lt_gfx_rect(&app.screen,238,159,249,166,0);
         DIRTY(238,159,11,7);
 #else
@@ -619,20 +666,57 @@ static void switches(const Motor *m)
 #endif
 }
 
+/* Mini road-position instrument in the unused tach bezel corner.
+   A static 24x10 outline and two dirty 2x2 footprints, no art bank. */
+static void oval_inset(const Motor *m)
+{
+    static const Byte route[64]={
+        229,230,230,231,232,232,233,234,234,235,236,237,237,238,239,239,
+        240,241,241,242,242,243,212,213,182,150,118,86,53,52,19,18,
+        18,17,17,16,15,15,14,13,13,12,11,10,10,9,8,8,
+        7,6,6,5,5,4,35,34,65,97,129,161,194,195,228,229
+    };
+    static int old=-1,ox,oy;
+    static Byte under[2];
+    int i,x,y,c;
+    c=route[m->oval_pos];
+    x=92+(c&31); y=61+(c>>5);
+    x&=~1;
+    if (!rebuild && x==ox && y==oy && old==m->mass) return;
+    if (rebuild || old<0) {
+        for (i=0;i<64;i++) {
+            c=route[i];
+            lt_gfx_put(&app.screen,92+(c&31),61+(c>>5),7);
+        }
+        DIRTY(92,61,24,10);
+    } else if (old>0) {
+        video[row[oy]+(ox>>1)]=under[0];
+        video[row[oy+1]+(ox>>1)]=under[1];
+        DIRTY(ox,oy,2,2);
+    }
+    if (m->mass) {
+        under[0]=video[row[y]+(x>>1)];
+        under[1]=video[row[y+1]+(x>>1)];
+        lt_gfx_rect(&app.screen,x,y,x+2,y+2,14);
+        DIRTY(x,y,2,2);
+    }
+    ox=x;oy=y;old=m->mass;
+}
+
 void panel_draw(const Motor *m)
 {
-    static const char *const lights[] = {" OFF ","CRANK"," RUN ","SHIFT","LIMIT","BRAKE","CLTCH","SPIN ","TC ON"};
-    static const int colors[] = {12,14,10,14,12,12,11,12,11};
-    static int oldgear=-1,gas=-1,lamp=-1,angle=-1,hp=-1,nm=-1;
+    static const char *const lights[] = {" OFF ","CRANK"," RUN ","SHIFT","LIMIT","BRAKE","CLTCH","SPIN ","TC ON","LIFT "," AIR "};
+    static const int colors[] = {12,14,10,14,12,12,11,12,11,14,12};
+    static int oldgear=-1,oldcount=-1,gas=-1,lamp=-1,angle=-1,hp=-1,nm=-1;
     int a=(m->rpm+25)/50;
-    int status = m->spin ? 7 : m->tc ? 8 : m->limiting ? 4 : m->brake ? 5 : m->clutch ? 6 :
-                 m->shift || m->rpm >= m->redline-500 ? 3 : m->state;
+    int status = m->lift==AERO_AIR ? 10 : m->lift==AERO_LIFT ? 9 : m->spin ? 7 : m->tc ? 8 : m->limiting ? 4 : m->brake ? 5 : m->clutch ? 6 :
+                 m->shift || (m->gearbox_type<BOX_AUTO && m->rpm >= m->redline-500) ? 3 : m->state;
     if (showing_pipe) {
         cockpit();
         showing_pipe=0;
         rebuild=1;
     }
-    if (rebuild) oldgear=gas=lamp=angle=hp=nm=-1;
+    if (rebuild) oldcount=oldgear=gas=lamp=angle=hp=nm=-1;
     if (angle != a) {
         if (angle>=0) needle(angle,1);
         needle(angle=a,0);
@@ -642,7 +726,8 @@ void panel_draw(const Motor *m)
         lamp=status;
         label(146,134,lights[lamp],colors[lamp]);
     }
-    if (oldgear!=m->gear) gear(oldgear=m->gear);
+    if (oldgear!=m->gear || oldcount!=motor_gear_count(m))
+        gear(oldgear=m->gear,oldcount=motor_gear_count(m));
     if (gas!=m->throttle) bar(14,148,gas=m->throttle,10);
     if (hp!=m->hp) number(28,83,hp=m->hp,4,11);
     if (nm!=m->nm) number(28,92,nm=m->nm,4,14);
@@ -650,6 +735,7 @@ void panel_draw(const Motor *m)
     graph_draw(m);
     speed(m);
     tune(m);
+    oval_inset(m);
     rebuild=0;
     PRESENT();
 }
@@ -725,13 +811,13 @@ void pipe_draw(const Motor *m)
     static int gear,rpm,speed,metric,light;
     int fresh=!showing_pipe;
     int road=motor_speed(m);
-    int state=!m->mass ? 4 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
+    int state=!m->mass ? 4 : m->lift==AERO_AIR ? 6 : m->lift==AERO_LIFT ? 5 : m->spin ? 1 : m->tc ? 2 : m->grip==TRACTION ? 3 : 0;
     pipe_render(m,fresh,video,row);
     showing_pipe=1;
     if (fresh || light!=state) {
-        static const char *const tags[]={"      "," SPIN ","TC CUT","TC ON "," DYNO "};
+        static const char *const tags[]={"      "," SPIN ","TC CUT","TC ON "," DYNO "," LIFT "," AIR  "};
         light=state;
-        label(214,189,tags[state],state==1 ? 14 : 11);
+        label(214,189,tags[state],state==6 ? 12 : state==1 || state==5 ? 14 : 11);
     }
     if (fresh || gear!=m->gear) {
         gear=m->gear;

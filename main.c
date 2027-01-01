@@ -55,6 +55,7 @@ static int read_keys(void)
     if (PRESS(0x14)) motor_stage(&live); /* T */
     if (PRESS(0x22)) motor_grip(&live,live.grip==TRACTION ? STREET : TRACTION); /* G */
     if (PRESS(0x17)) motor_tune(&live,14); /* I */
+    if (PRESS(0x23)) { motor_config_next(&live); pipe_view=0; } /* H */
     if (PRESS(0x21)) keys |= HOLD;
     if (PRESS(0x26)) keys |= HARD_SOFT;
     if (PRESS(0x30)) keys |= POPS;

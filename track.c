@@ -7,6 +7,7 @@ void track_reset(Motor *m)
 {
     if (m->finished) m->last=m->elapsed;
     m->finished=m->elapsed=0;
+    m->oval_travel=m->oval_pos=0;
 }
 
 void track_edit(Motor *m)
@@ -18,6 +19,15 @@ void track_edit(Motor *m)
 
 void track_step(Motor *m, int before)
 {
+    /* 122.4 shaft units/m/s * 60 ticks/s * 6 m = 44064.
+       At the 19000 shaft cap the unsigned sum fits in 16 bits. */
+    if (m->mass && m->shaft) {
+        m->oval_travel+=(unsigned)m->shaft;
+        if (m->oval_travel>=44064U) {
+            m->oval_travel-=44064U;
+            m->oval_pos=(m->oval_pos+1)&63;
+        }
+    }
     if (!m->shaft) {
         if (!m->finished) m->elapsed=0;
         return;

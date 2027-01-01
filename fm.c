@@ -110,7 +110,8 @@ void fm_play(const Motor *m)
         split=m->firing-pulse;
         reg(0x40,40-2*bark-load+(lift>>2));
         voice_hz(0,p,17-load+2*pulse+lift);
-        voice_hz(1,p*2+split,33-2*bark-load-pulse+lift);
+        voice_hz(1,m->config ? collector_hz(m,p,p*2)+split : p*2+split,
+                 33-2*bark-load-pulse+lift);
     }
     if (m->card!=2 || !(t&1)) {
         whine=compressor_hz(m);

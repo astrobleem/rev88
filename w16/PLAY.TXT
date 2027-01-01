@@ -26,10 +26,16 @@ The front brakes hold the car while the driven tire spins.
 Compare TIRES speed with ROAD. Release S while holding W to
 launch. The clock starts with road motion. E shifts up.
 
+The small oval beside the tach shows actual road movement, not tire spin.
+T returns its marker to the start.
+
 Press F7 for a low rear three-quarter cutaway. The wheel turns
 with the tire and flames flash on pops and at the limiter.
 Press F7 again to return to the bench. Press T to stage again
 and G to try the same setup with traction control.
+LIFT warns that
+the tires are unloading; AIR means loss of contact.
+Grip returns as the car slows.
 
 Look for puffs at idle and the rear settling under load.
 Sustained wheelspin builds smoke. The cloud clears once
@@ -66,7 +72,8 @@ C / R      Change base engine / reset to its defaults
 M          Mute or unmute
 O          Retry sound manually if automatic attempts expired
 F2 / F3    Save / load your builds
-F4         Pick one of eight factory engines
+F4         Factory engines, Space switches between pages
+H          Cycle engine layout (including boxer, V-twin and rotary)
 Esc        Back out of the garage or exit the bench
 Alt+F4     Quit, including from the garage
 
@@ -77,14 +84,19 @@ keys because S releases the latch.
 
 Keys   ENGINE          SOUND                CAR
 1 / 2  Cylinders       Firing pattern       Weight in 100 kg
-3 / 4  Torque          Exhaust
-5 / 6  Idle RPM        Turbo lag
+3 / 4  Torque          Exhaust              Final drive
+5 / 6  Idle RPM        Turbo lag            Gearbox
 7 / 8  Redline         Blow-off sound
 9 / 0  Flywheel        Whine
 
-On CAR, go below 500 kg for the original DYNO roller. Factory
-cars weigh 1400 kg and start with traction control off.
-Changing TC, weight or engine performance clears BEST and
+On CAR, 3/4 adjusts final drive from 2.48 to 5.52 in 0.04 steps.
+On CAR, 5/6 chooses stock six-speed, muscle wide four, rally
+close five, sport close six, touring six, 6AUTO or CVT.
+This selects neutral. 6AUTO shifts automatically and CVT
+continuously adjusts reduction. E selects drive; T stages.
+Go below 500 kg for the original DYNO roller. Factory cars
+weigh 1400 kg, use 4.08 gearing and start with TC off.
+Changing TC, weight, gearbox, final drive or engine performance clears BEST and
 keeps your previous finish as LAST. Try F4 then 3 for the
 Twin Cam Four. In first gear at full throttle, the simulated
 0-60 takes 9.43 s at 1400 kg and 6.68 s at 1000 kg.
@@ -97,9 +109,11 @@ after a personal best if you want to keep the time.
 
 The garage uses the DOS REV88-1.ENG through REV88-8.ENG format
 in the W16 launch directory. Copy your files into free slots.
-Version 1 and 2 files still load. Older vehicle times become
-LAST on recall. DYNO records keep their BEST. Manual saves
-write version 3 with weight, TC setting and best time.
+Version 1-3 files still load with factory 4.08 gearing. Older
+vehicle times become LAST on recall. DYNO records keep BEST.
+New nondefault final-drive or engine configuration tunes use
+46-byte version 4; stock legacy tunes preserve older formats.
+Nonstock gearbox tunes use 47-byte version 5.
 The Tandy mix travels with each saved build. W16 uses one
 broker route at a time. Units and mute are saved separately
 in REV88.W16 on normal exit. DOS REV88.CFG stays untouched.

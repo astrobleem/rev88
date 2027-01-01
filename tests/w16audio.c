@@ -164,6 +164,13 @@ static void run(int slot)
     assert(!last.cue);
     m->muted=0;
     audio_update(m,now+=35);
+    /* A V-twin's intentionally silent exhaust gap can coincide with
+       unmute. Require sound on the next bounded group of firings. */
+    if (m->config==CONFIG_V_TWIN && route==3)
+        for (i=0;i<8 && !last.cue;++i) {
+            motor_step(m,0);
+            audio_update(m,now+=35);
+        }
     assert(last.cue);
     audio_silence();
     assert(!last.cue);
@@ -277,7 +284,7 @@ int main(void)
     for (route=1;route<=4;route++) {
         audio_open();
         assert(owns && !last.cue && !strcmp(audio_name(),names[route]));
-        for (slot=1;slot<=SLOT_COUNT;slot++) run(slot);
+        for (slot=1;slot<=FACTORY_COUNT;slot++) run(slot);
         if (route==2 || route==4) steady();
         continuous();
         audio_close();

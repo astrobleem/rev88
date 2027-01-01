@@ -7,11 +7,13 @@ void factory_build(int slot, Build *out)
 {
     static const char *const names[] = {
         "PUSHROD EIGHT", "TURBO SIX", "TWIN CAM FOUR", "BLOWN BIG BLOCK",
-        "RALLY FIVE", "SUNDAY SINGLE", "GRAND TOURER V12", "BOOSTED TRIPLE"
+        "RALLY FIVE", "SUNDAY SINGLE", "GRAND TOURER V12", "BOOSTED TRIPLE",
+        "STRAIGHT SIX", "FLAT-PLANE V8", "BOXER SIX", "45 DEG V-TWIN",
+        "TWIN ROTOR", "EVEN V10", "RALLY BOXER", "CROSSPLANE V8"
     };
-    static const int base[] = {0, 1, 2, 0, 1, 0, 2, 2};
+    static const int base[] = {0,1,2,0,1,0,2,2, 1,2,2,0,2,2,1,0};
     Motor *m = &out->motor;
-    if (slot < 1 || slot > SLOT_COUNT) slot = 1;
+    if (slot < 1 || slot > FACTORY_COUNT) slot = 1;
     strcpy(out->name, names[slot-1]);
     motor_init(m);
     motor_preset(m, base[slot-1]);
@@ -72,6 +74,48 @@ void factory_build(int slot, Build *out)
         m->bov = 1;
         m->whine = 5;
         m->cut_ticks = 2;
+        break;
+    case 9:
+        m->config=CONFIG_INLINE;
+        m->induction=0;
+        m->cylinders=6; m->idle=750; m->redline=7000;
+        m->torque=300; m->flywheel=9; m->firing=0; m->exhaust=3;
+        break;
+    case 10:
+        m->config=CONFIG_V_FLAT;
+        m->cylinders=8; m->idle=1000; m->redline=8500;
+        m->torque=350; m->flywheel=6; m->firing=0; m->exhaust=5;
+        break;
+    case 11:
+        m->config=CONFIG_BOXER;
+        m->cylinders=6; m->idle=850; m->redline=8200;
+        m->torque=325; m->flywheel=7; m->firing=0; m->exhaust=2;
+        break;
+    case 12:
+        m->config=CONFIG_V_TWIN;
+        m->cylinders=2; m->idle=700; m->redline=6500;
+        m->torque=125; m->flywheel=18; m->firing=1; m->exhaust=5;
+        break;
+    case 13:
+        m->config=CONFIG_ROTARY;
+        m->cylinders=2; m->idle=1050; m->redline=8500;
+        m->torque=200; m->flywheel=4; m->firing=0; m->exhaust=4;
+        break;
+    case 14:
+        m->config=CONFIG_V_FLAT;
+        m->cylinders=10; m->idle=1050; m->redline=8500;
+        m->torque=475; m->flywheel=7; m->firing=0; m->exhaust=4;
+        break;
+    case 15:
+        m->config=CONFIG_BOXER;
+        m->cylinders=4; m->idle=950; m->redline=7600;
+        m->torque=325; m->flywheel=7; m->firing=1; m->exhaust=4;
+        m->psi=16; m->lag=3; m->bov=2;
+        break;
+    case 16:
+        m->config=CONFIG_V_CROSS;
+        m->cylinders=8; m->idle=700; m->redline=6200;
+        m->torque=425; m->flywheel=13; m->firing=2; m->exhaust=4;
         break;
     }
 }

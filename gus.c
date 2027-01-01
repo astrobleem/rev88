@@ -221,7 +221,7 @@ void gus_play(const Motor *m)
     if (m->vent==19 && m->induction==1 && m->bov)
         one_shot(m->bov==1 ? FX_HISS : FX_FLUTTER,pan,trim);
 
-    pattern=2*m->firing;
+    pattern=2*(m->config ? motor_firing(m) : m->firing);
     /* Keep PicoMEM 2's mixer awake during long, steady holds. Merely
        selecting a voice does not change its pitch, level or position. */
     if (bank!=pattern) refreshed=m->ticks;

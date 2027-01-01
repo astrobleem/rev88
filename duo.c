@@ -157,6 +157,7 @@ static void bank(const Motor *m, unsigned b, int p, int pulse)
         /* Main bank. Noise and second harmonic open up under load. */
         root=p;
         edge=p*2+m->firing-pulse;
+        if (m->config) edge=collector_hz(m,p,edge)+m->firing-pulse;
         bass=11+(load>>1)-pulse-lift;
         high=5+bark+load/2+pulse/2-lift;
         air=1+bark+load-lift;
@@ -181,6 +182,7 @@ static void bank(const Motor *m, unsigned b, int p, int pulse)
         if (edge) high=3+m->whine+(m->boost>>4)-lift/2;
         else {
             edge=3*p+pulse;
+            if (m->config) edge=collector_hz(m,p,edge)+pulse;
             high=3+load+bark/2-lift;
         }
         air=load+2-lift;

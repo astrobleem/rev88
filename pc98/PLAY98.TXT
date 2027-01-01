@@ -1,0 +1,46 @@
+REV/88 - NEC PC-9801 (native DOS experimental build)
+========================================
+Copy REV98.EXE to a DOS directory and run it from the text prompt.
+
+  REV98              Graphics with no sound
+  REV98 /26K         PC-9801-26K at 188h (explicit hardware selection)
+  REV98 /26K:88      PC-9801-26K at 088h (alternate board setting)
+
+Select only the actual port of an idle 26K board, with no sound TSR
+using it. Unknown/busy boards are left silent. No ELKS, Windows,
+external sound broker, mouse driver or setup commands are required.
+
+Options: /MUTE starts muted; /KMH starts in metric; /TEST shows the
+video for six seconds (any key exits); /DEMO runs an automatic pull. Use /PIPE to start in the wheel/exhaust view.
+Allow about 200 KiB free conventional DOS memory.
+Use normal 640x400 PC-9801 graphics, 16-color if installed. Earlier
+8-color machines have a reduced palette. A visible graphics program,
+high-resolution PC-H98 or unknown BIOS is refused. Start from DOS.
+Escape or STOP returns to the text display; the hidden graphics
+page is used by the simulator and is not preserved as another app.
+The 26K sound engine uses direct FM exhaust pulses and effects with
+short overlapping releases to avoid clicks; quit silences owned voices. REV98GR.EXE is an optional
+private test voice with more harmonic grit; all options are identical.
+Native DOS experimental build verified on DOSBox-X PC-98 8086,
+not yet on physical NEC hardware.
+
+Controls:
+  W / Up        throttle         S / Down       brake
+  Q / Left      downshift        E / Right      upshift
+  Space         clutch           N              neutral
+  Enter         ignition         R              reset
+  M             mute             U              MPH / km/h
+  F             hold             L              hard/soft limiter
+  B             pops             C              engine type
+  G             traction         T              stage
+  Tab           tune pages       V              vehicle menu
+  1..0, -, ^    dashboard tuning (keypad = also supported)
+  Z / X / I     tune settings
+  H             engine layout
+  Vehicle page: 3/4 final drive, 5/6 gearbox (manual/auto/CVT)
+  The dashboard oval follows actual road distance; T resets it.
+  LIFT warns of unloading; AIR shows lost road contact.
+  F2            save             F3             load
+  F4            factory builds   F7             wheel/exhaust view
+  Space in factory list cycles the two banks of eight engines.
+  Esc / STOP    quit

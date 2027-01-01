@@ -49,6 +49,7 @@ void exhaust(lt_chip *chip, const Motor *m)
     muffler=5-m->exhaust;
     growl=2*body-trem;
     upper=(m->engine==2 ? 4 : 3)*body+m->firing+trem;
+    if (m->config) upper=collector_hz(m,body,upper)+trem;
 
     /* Tone 2 stays silent. Its divider drives a pulse every 15 shifts.
        Let the low pulse carry idle while the first two tones are below
@@ -122,6 +123,7 @@ void second_bank(lt_chip *chip, const Motor *m)
     /* Fill the space between the bank and its second harmonic under
        load. Do not pin the tone to the 110 Hz floor at low RPM. */
     intake=90+p+(p>>1)+offset;
+    if (m->config) intake=90+collector_hz(m,p,intake)+offset;
     tone(chip,0,intake,volume+2-offset/2);
     gear=m->gear && !m->clutch ? 13-m->whine+lift : 15;
     tone(chip,1,120+m->wheel/6+m->rpm/16,gear);

@@ -295,6 +295,32 @@ int main(int argc,char **argv)
     m->mass=0;
     draw(m,0);
     assert(!diff(0,150,320,182));
+    /* Original F7 art is static across every road speed, including
+       AIR. Wheel/exhaust/roller movement is independent of status. */
+    motor_stage(m);
+    m->mass=1400;
+    m->state=OFF;
+    m->wheel=19000;
+    m->shaft=0;
+    draw(m,1);
+    _fmemcpy(reference,screen,BYTES);
+    for (i=0;i<=19000;i+=500) {
+        m->shaft=i;
+        m->ticks+=3;
+        track_step(m,m->shaft);
+        draw(m,0);
+        assert(!diff(0,170,320,200));
+    }
+    _fmemcpy(reference,screen,BYTES);
+    m->lift=AERO_LIFT;
+    draw(m,0);
+    assert(!diff(0,170,320,200));
+    m->lift=AERO_AIR;
+    draw(m,0);
+    assert(!diff(0,170,320,200));
+    m->lift=AERO_GROUND;
+    draw(m,0);
+    assert(!diff(0,170,320,200));
     if (sample) assert(!fclose(sample));
 #ifdef __WATCOMC__
     _ffree(reference);

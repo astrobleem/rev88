@@ -229,6 +229,12 @@ Sustained slip above about 8 mph builds smoke at the contact patch.
 The cloud disperses after you lift or switch TC on. In neutral you can
 rev the engine, hear a pop and see a flame with the wheel at rest.
 
+**LIFT** warns of high-speed
+aerodynamic unloading. **AIR** indicates lost road contact,
+while the F7 artwork remains unchanged. As the car
+slows it reconnects to the pavement. The generic game body
+model takes mass into account; not every car will lift.
+
 To try the same tune on the rollers, leave F7, press **V** for CAR and
 tap **1** until **DYNO** appears, one step below 500 kg. Press **T**,
 then **F7** and hold **W**. The tire drives the drums. The DYNO speed
@@ -471,13 +477,19 @@ practical subset in the DOS build.
 | Engine internals | Three base curves, live cylinder count, torque, idle, flywheel mass and redline |
 | Firing pattern and exhaust | Three pulse patterns, one exhaust control for tone and noise, switchable pops |
 | Forced induction | Natural, turbo or belt blower, adjustable boost, turbo lag, whine, hiss or flutter |
-| Transmission | Six fixed ratios, automatic clutch slip, manual clutch override, neutral, throttle latch and roller brake |
+| Transmission | Seven selectable gearbox presets, adjustable final drive, automatic clutch slip, manual clutch override, neutral, throttle latch and roller brake |
 | Limiter | Timed ignition cuts with adjustable duration or smooth RPM hold |
 | Vehicle | Adjustable mass, wheelspin, traction control, timed 0–60 runs and saved best times |
 | Measurements | Speed, estimated live and peak mechanical hp and Nm, full-load plot and RPM cursor in graphics modes |
 
 Firing patterns shape a chip effect. The model uses a torque curve for
-each engine family and keeps the final drive fixed. It omits detailed
+each engine family. CAR 3/4 adjusts final drive (2.48–5.52 in 0.04 steps);
+5/6 selects a stock six-speed, muscle wide four-speed, rally close five-speed,
+sport close six-speed, touring six-speed, 6AUTO or CVT. Gear counts, ratios and shift
+interruptions all differ. Swapping the gearbox selects neutral. 6AUTO selects drive with E
+and then shifts automatically with throttle-sensitive upshift and kickdown.
+T stages in drive. CVT adjusts the ratio continuously to hold
+a pedal-dependent engine speed; use the same drive controls. It omits detailed
 cylinder pressure, pipe acoustics and individual valve settings.
 
 ### What determines acceleration?
@@ -497,8 +509,8 @@ to reach 60 mph with TC off and **4.73 s** with TC on, using the same
 shift points. A lighter build can lose grip sooner and take longer.
 
 Each additional cylinder shifts the center of the torque curve by 100 RPM.
-The flywheel setting controls free-rev inertia. The speedometer assumes
-a 4.08 final drive and 2.00 m tire circumference. At 3,400 shaft RPM it
+The flywheel setting controls free-rev inertia. The speedometer uses reference shaft units normalized to
+a 4.08 final drive and 2.00 m tire circumference. At 3,400 normalized RPM it
 reads 100 km/h or 62 MPH. Selecting DYNO restores the original roller.
 
 These simulated 0–60 mph times use street tires with TC off. Stage with

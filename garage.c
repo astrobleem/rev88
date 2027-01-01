@@ -3,7 +3,11 @@
 #include "w16/front.h"
 #define keystroke window_key
 #else
+#ifdef REV_PC98
+#include "pc98/pc98.h"
+#else
 #include <bios.h>
+#endif
 #include <dos.h>
 #endif
 #include <string.h>
@@ -33,7 +37,11 @@ static int keystroke(void)
 #ifdef PC_GRAPHICS
     ga_flush();
 #endif
+#ifdef REV_PC98
+    c=pc98_key();
+#else
     c = _bios_keybrd(_KEYBRD_READ) & 255;
+#endif
     if (c >= 'a' && c <= 'z') c -= 'a'-'A';
     return c;
 }
@@ -66,11 +74,12 @@ static void spec(int line, Motor *m, const char *name, int color)
     garage_text(41,line,time,m->best ? GREEN : DIM);
 }
 
-static void list(Motor *m, int action)
+static void list(Motor *m, int action, int factory_page)
 {
     int i;
     const char *title = action == SAVE_BUILD ? "SAVE BUILD" :
-                        action == LOAD_BUILD ? "MY BUILDS" : "FACTORY BUILDS";
+                        action == LOAD_BUILD ? "MY BUILDS" :
+                        factory_page ? "FACTORY 2/2" : "FACTORY 1/2";
     garage_text(0,0,blank,0);
     garage_text(1,0,"REV",WHITE);
     garage_text(4,0,"/88",CYAN);
@@ -83,7 +92,7 @@ static void list(Motor *m, int action)
         garage_text(0,line,blank,0);
         number(2,line,i+1,GOLD);
         if (action == FACTORY) {
-            factory_build(i+1,&slots[i]);
+            factory_build(i+1+factory_page*SLOT_COUNT,&slots[i]);
             state[i] = BUILD_OK;
         } else state[i] = build_read(i+1,&slots[i]);
         if (state[i] == BUILD_OK)
@@ -103,7 +112,9 @@ static void list(Motor *m, int action)
         garage_text(1,14,"1-8  LOAD BUILD",CYAN);
         garage_text(25,14,action == FACTORY ? "TAB  MY BUILDS" :
                     "TAB  FACTORY BUILDS",GOLD);
-        garage_text(1,16,"N/A NATURAL     TRB TURBO     S/C BLOWER",7);
+        garage_text(1,16,action==FACTORY ?
+                    "SPACE PAGE  N/A NATURAL  TRB TURBO  S/C BLOWER" :
+                    "N/A NATURAL     TRB TURBO     S/C BLOWER",7);
     }
 }
 
@@ -172,22 +183,28 @@ static int name_build(int slot, char *name, const Build *old)
 
 void garage(Motor *m, int action)
 {
-    int c, i, rc;
+    int c, i, rc, factory_page=0;
     char notice[32];
     Build saved;
 #ifndef REV_W16
     _harderr(disk_error);
 #endif
     garage_panel(1);
-    list(m,action);
+    list(m,action,factory_page);
     notice[0] = 0;
     for (;;) {
         c = keystroke();
         if (c == 27) break;
+        if (c==' ' && action==FACTORY) {
+            factory_page=(factory_page+1)%(FACTORY_COUNT/SLOT_COUNT);
+            garage_text(0,15,blank,0);
+            list(m,action,factory_page);
+            continue;
+        }
         if (c == 9 && action != SAVE_BUILD) {
             action = action == LOAD_BUILD ? FACTORY : LOAD_BUILD;
             garage_text(0,15,blank,0);
-            list(m,action);
+            list(m,action,factory_page);
             continue;
         }
         if (c < '1' || c > '0'+SLOT_COUNT) continue;
@@ -204,7 +221,7 @@ void garage(Motor *m, int action)
                 strcat(notice,saved.name);
                 break;
             }
-            list(m,action);
+            list(m,action,factory_page);
         } else if (rc == BUILD_OK) {
             int muted = m->muted, mix = m->mix, metric = m->metric;
             int card=m->card, page=m->page;

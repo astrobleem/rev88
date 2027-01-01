@@ -166,7 +166,7 @@ even with KM/H selected. Times use 60 Hz ticks rounded to
 hundredths. No time is recorded for a neutral blip. A full
 stop rearms the clock. T also clears any throttle latch.
 
-Changing weight, traction control or engine performance
+Changing weight, gearbox, final drive, traction control or engine performance
 clears BEST and voids a moving attempt. LAST keeps your
 previous finish. RETRY also appears after 99.98 s. Press T
 or come to a full stop. Changing sound, units or the F7
@@ -178,9 +178,23 @@ V       Switch between CAR and ENGINE. CAR shows road and
         tire speed. TIRES exceeds ROAD when the tire slips.
 1 / 2   On CAR, remove / add 100 kg. Range 500-3000 kg.
         One step below 500 selects the unloaded DYNO roller.
+3 / 4   On CAR, lower / raise final-drive ratio by 0.04.
+        Range 2.48-5.52. Factory gearing is 4.08.
+5 / 6   On CAR, choose stock six-speed, muscle wide four,
+        rally close five, sport close six, touring six,
+        six-speed automatic or continuously variable drive.
+        The edit selects neutral and resets the timed run.
+        In 6AUTO, shift up from neutral, then just rev.
+        It shifts early on lift, downshifts under load and
+        brakes back to first. T stages it in drive.
+        CVT continuously adjusts reduction, without stepped
+        shifts. E selects drive and T stages in drive.
 G       Toggle traction control from anywhere on the bench.
         Factory builds start with TC off. TC limits torque
         to keep the tires gripping.
+The tiny oval beside the tachometer follows actual road distance.
+Burnouts and unloaded dyno runs leave its car in place. T resets it.
+
 F7      Toggle the low rear three-quarter cutaway. Watch
         the tire mark, suspension and exhaust. The graphics
         dashboards use pre-rendered frames. REVPC animates
@@ -201,6 +215,10 @@ the rear settles. Sustained wheelspin above about 8 MPH of
 slip makes smoke at the contact patch. It clears as you
 regain grip. Wheel animation slows for visibility at speed.
 Use the TIRES reading on CAR to measure it.
+LIFT warns of high-speed unloading; AIR means the car has
+lost road contact. A light car
+can lift sooner; a heavy car may stay planted. As speed
+falls, contact and grip return. This is a simple game model.
 
 For a clean dyno pull, go to CAR with V and tap 1 until
 DYNO appears. Press T, F7 and hold W. The tire turns the
@@ -210,7 +228,9 @@ Return with F7 and press 2 on CAR to add vehicle weight.
 
 YOUR GARAGE
 -----------
-F4      Factory builds. Pick 1-8 from the list below.
+F4      Factory builds. Space switches pages, 1-8 selects.
+H       Engine layout: legacy, inline, cross-plane V8, even-V,
+        boxer, 45-degree V-twin or twin rotary.
 F2      Save. Pick a slot from 1-8, type a name and hit Enter.
 F3      My builds. Press 1-8 to start a saved engine.
 Tab     Switch between the two lists while loading.
@@ -227,10 +247,10 @@ new name, Backspace to edit or Enter to keep the old name.
 Press Y to confirm replacement. N or Esc cancels.
 
 The bench pauses in these menus. Loading starts in neutral
-with the throttle off. The engine, weight, TC setting,
-best time, boost, limiter, pops and Tandy P mix come back.
+with the throttle off. The engine, weight, final drive,
+TC setting, best time, boost, limiter, pops and P mix return.
 Units, card output, mute and /TWIN stay local. Factory builds
-keep your P mix and start at 1400 kg with no record.
+keep your P mix and start at 1400 kg, 4.08, with no record.
 
 FACTORY BUILDS
 --------------
@@ -242,6 +262,24 @@ FACTORY BUILDS
 6  Sunday Single     Slow flywheel and a 600 rpm idle
 7  Grand Tourer V12  Even firing, soft limiter, no pops
 8  Boosted Triple    Quick spool, 18 psi and a short cut
+
+Press Space in FACTORY BUILDS for the second page:
+1  Straight Six     Equal inline firing
+2  Flat-plane V8    Even bank pulses, brighter collector
+3  Boxer Six        Opposed-bank envelope
+4  45 Deg V-twin    Unequal 315/405-degree firing intervals
+5  Twin Rotor       Two rotors, two firings per shaft turn
+6  Even V10         Even-bank high-rev preset
+7  Rally Boxer      Turbo flat-four with flutter
+8  Crossplane V8    Uneven 270/180/90/180-degree bank gaps
+
+H cycles the engine layout on the dashboard. In explicit
+layouts the cylinder control respects the arrangement:
+cross-plane V8 has 8 cylinders; V-twin and twin rotor have
+2 cylinders or rotors; even-V and boxer take even counts.
+Legacy layout keeps all previous behavior. The chip sound
+models the pitch and envelope, not a measured acoustic
+recording, and retains the 8500 RPM maximum.
 
 The garage shows induction, weight in kg, estimated peak HP
 and NM, and the best 0-60 time. ON BENCH shows your current
@@ -256,11 +294,13 @@ a free slot on the other disk. Change the digit in the
 filename if needed. The PC versions preserve
 Tandy mix settings.
 
-Version 1 and 2 builds still load. Older vehicle times appear
-as LAST when recalled. Set a new BEST on street tires. The
-DYNO roller keeps its old BEST. F2 writes a 44-byte version 3
-file with weight, TC setting and best time. Keep a copy if
-you also run an older release.
+Version 1-3 builds still load at factory 4.08 gearing. Older
+vehicle times appear as LAST when recalled. Set a new BEST
+on street tires. The DYNO roller keeps its old BEST. A tune
+with nondefault final drive or engine configuration uses a
+46-byte version 4 record. Stock legacy tunes retain older
+canonical records. Nonstock gearboxes use a 47-byte version
+5 record. Keep a copy when trying older releases.
 
 Allow one free cluster for a temporary file when saving.
 Bad files are marked invalid and cannot be overwritten in
@@ -317,20 +357,27 @@ Zero on a hard cut is intentional. The PC text version shows
 live and peak values without the graph. These are toy engine
 estimates. They are not measurements or real tuning advice.
 
-The gearbox has six forward ratios and automatic clutch slip.
-A downshift that would over-rev the engine is rejected.
+The original gearbox has six forward ratios and automatic
+clutch slip. CAR 5/6 selects other manual gearboxes, a
+six-speed automatic, or a CVT. Press E from neutral to engage
+drive, or T to stage first. Automatic/CVT do not require
+manual shifts. A manual downshift that would over-rev the
+engine is rejected.
 HOLD lights when the throttle is latched. In graphics mode
 the bar above HOLD shows throttle. The right bar shows boost.
 
 HOW FAST?
 ---------
 The speedometer follows road speed. The model assumes a
-2-meter tire circumference and a 4.08 final drive. Neutral
-blips at rest read zero. Speed carries through shifts and
-coasting. Press S to slow down.
+2-meter tire circumference and adjustable final drive.
+Neutral blips at rest read zero. Shorter gearing means
+higher engine RPM and axle force at a given road speed;
+changing gearing never teleports the car or alters elapsed
+clock units. Speed carries through shifts and coasting.
+Press S to slow down.
 
-Vehicle weight, tire grip, throttle, torque, boost and gear
-ratio determine acceleration. Vehicle mode adds rolling
+Vehicle weight, tire grip, throttle, torque, boost, gear
+ratio and final drive determine acceleration. Vehicle mode adds rolling
 resistance and air drag. DYNO uses an unloaded roller.
 Cylinders change the sound and move the torque peak. A light
 flywheel helps the engine rev freely. These simulated times

@@ -175,7 +175,7 @@ int main(void)
     shifting();
     fm_init(emit);
     silent();
-    for (i=1;i<=SLOT_COUNT;i++) run(i);
+    for (i=1;i<=FACTORY_COUNT;i++) run(i);
     fm_silence();
     silent();
     puts("FM, effect triggers and BLASTER parsing passed.");

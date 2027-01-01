@@ -5,6 +5,7 @@
 #include <string.h>
 #include "builds.h"
 #include "gus.h"
+#include "timbre.h"
 #ifndef __WATCOMC__
 #define __far
 #endif
@@ -111,7 +112,7 @@ int main(void)
     assert(gus_open(BASE,pcm,offsets) && mode==14 && reset==3);
     quiet();
     samples();
-    for (slot=1;slot<=8;slot++) {
+    for (slot=1;slot<=FACTORY_COUNT;slot++) {
         factory_build(slot,&b);
         m->card=1;
         for (i=0;i<DEMO_END;i++) {
@@ -119,9 +120,9 @@ int main(void)
             gus_play(m);
             if (!i) assert(regs[10][9] && !regs[10][0]);
             if (m->state==RUN) {
-                assert(regs[m->firing*2][0]==0x800);
-                assert(regs[m->firing*2][1]==2U*motor_pitch(m));
-                assert(regs[m->firing*2+1][9]);
+                assert(regs[motor_firing(m)*2][0]==0x800);
+                assert(regs[motor_firing(m)*2][1]==2U*motor_pitch(m));
+                assert(regs[motor_firing(m)*2+1][9]);
             }
         }
         gus_quiet();

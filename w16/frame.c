@@ -124,13 +124,14 @@ static void fm_frame(SoundFrame *f,int opn,const Motor *m)
        channel. Keep them keyed during cuts. An off/on costs a full
        patch reload. The third is reserved for blower or intake. */
     partial(f,0,bottom,5-load+lift+pulse+bark/2);
-    partial(f,2,bottom+p+m->firing-pulse,
-            6+bark+lift-load-pulse/2);
+    partial(f,2,(m->config ? collector_hz(m,p,bottom+p) : bottom+p)
+            +m->firing-pulse,6+bark+lift-load-pulse/2);
     top=compressor_hz(m);
     if (top) {
         loss=13-m->whine-(m->boost>>3)+lift/2;
     } else {
         top=bottom+2*p+pulse;
+        if (m->config) top=bottom+collector_hz(m,p,2*p)+pulse;
         loss=9+bark+lift-load+(m->engine==0 ? 1 : 0);
     }
 
