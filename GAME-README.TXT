@@ -215,10 +215,20 @@ the rear settles. Sustained wheelspin above about 8 MPH of
 slip makes smoke at the contact patch. It clears as you
 regain grip. Wheel animation slows for visibility at speed.
 Use the TIRES reading on CAR to measure it.
-LIFT warns of high-speed unloading; AIR means the car has
-lost road contact. A light car
-can lift sooner; a heavy car may stay planted. As speed
-falls, contact and grip return. This is a simple game model.
+
+Watch the pavement below the tire. It moves with road speed
+and stays put during a burnout at zero MPH. Press S at speed.
+The stop lamp brightens and the rear rises, then settles.
+
+LIFT means the tires are unloading. The suspension extends
+while the tires still touch the road. During AIR the wheels
+leave the ground. Watch for the gap under the tread and the
+bounce on landing. A heavier car can stay planted throughout.
+
+To try a 283 MPH takeoff, use a 1200 kg car with a 12-cylinder
+pushrod engine, 700 Nm, 8500 RPM, supercharger at 20 PSI,
+4.76 final drive, AUTO and TC on. Press T, F7 and F. Give
+it about a minute. Air time can be less than a second.
 
 For a clean dyno pull, go to CAR with V and tap 1 until
 DYNO appears. Press T, F7 and hold W. The tire turns the
