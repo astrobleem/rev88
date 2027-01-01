@@ -12,6 +12,12 @@ that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
   <sub>One pull, two views. Tandy 1000 mode 9 in DOSBox, 320 × 200 in 16 colors, displayed at 4:3.</sub>
 </p>
 
+## In the source since v1.1.0
+
+The [current source](#build-from-source) adds bore, stroke, displacement in
+cc and liters, and a [timed quarter mile](#try-a-quarter-mile). These changes
+postdate the v1.1.0 downloads below.
+
 ## What's new in v1.1.0
 
 Adjustable final drive, selectable transmissions (manual, automatic and CVT),
@@ -69,7 +75,7 @@ Copy the four EXEs from `build/` into one writable DOS directory and run
 
 REV/88 is a virtual engine bench for 8088-class PCs running DOS or ELKS
 with W16. Tune an engine, listen to it hit the limiter, shift through six
-gears and measure how quickly your build reaches 60 mph.
+gears and measure both 0–60 mph and the standing quarter mile.
 
 [Quick start](#quick-start) · [ELKS with W16](#elks-with-w16) · [Hardware and sound](#hardware-and-sound) ·
 [Try a timed run](#try-a-timed-run) · [Controls](#controls) ·
@@ -77,21 +83,22 @@ gears and measure how quickly your build reaches 60 mph.
 
 ## What you can do
 
-- **Build your own engine.** Change cylinder count, torque, idle, flywheel,
-  redline, exhaust tone and firing pattern, then watch the live dyno respond.
+- **Build your own engine.** Change cylinder count, bore and stroke.
+  Watch the displacement, torque and power change. Tune idle, flywheel,
+  redline, exhaust tone and firing pattern.
 - **Add boost.** Choose natural aspiration, turbocharging or a belt-driven
   supercharger. Tune boost, lag, limiter behavior and shift timing.
 - **Test under load.** Set vehicle weight from 500 to 3,000 kg or try
   the unloaded dyno roller. Compare tire speed with road speed and toggle
   traction control with **G**.
-- **Compare runs.** The 0–60 clock reports hundredths of a second from
-  simulation ticks. Compare your last run with the best for your current tune.
+- **Compare runs.** See both elapsed times, the trap speed and your best
+  results for the current tune. Press **V** to open CAR.
 - **Watch the wheel and tailpipe.** Press **F7** for a low rear three-quarter
   view. The rear squats on launch and rises under braking. Look for
   moving grit, a tire gap during AIR, idle puffs and limiter flames.
   Press **F7** again to return to the same controls.
 - **Keep your favorites.** Sixteen factory engines and eight personal garage
-  slots, including saved vehicle weight and best time.
+  slots, including weight, engine dimensions and both best times.
 
 <p align="center">
   <img src="docs/screenshots/engine.png" alt="REV/88 engine tuning screen with tachometer, live horsepower and torque, cylinder and boost controls" width="640"><br>
@@ -146,7 +153,7 @@ With [W16](https://github.com/astrobleem/elks-w16) installed, run
 when the game closes). The compact launch was tested in a 608K/no-XMS VGA
 emulator configuration; physical Tandy qualification remains pending.
 
-The bench shares the DOS engine model, tuning controls, 0–60 timer,
+The bench shares the DOS engine model, tuning controls, both timers,
 F7 camera and garage format. **Lean is the only W16 runtime distributed
 with REV/88.** Use the matching Nano-X server, then follow the
 [W16 key and setup guide](w16/PLAY.TXT). With the
@@ -225,10 +232,31 @@ changes leave the power curves, measured runs and saved tune format intact.
    to run again. The simulated time drops to **6.68 s**. **2** adds weight.
 4. Press **F2** to save a tune and its best time. **F3** recalls it.
 
+### Try a quarter mile
+
+Start at the ENGINE panel. Choose **F4**, **3** for the Twin Cam Four.
+Press **V** for CAR, tap **6** five times for 6AUTO and **G** for TC ON.
+Leave the weight at 1,400 kg and the final drive at 4.08.
+
+1. Press **T**, then **F**. Let it shift itself. The 0–60 split freezes
+   first. The 1/4 MI clock keeps running until the car crosses 1,320 ft.
+2. Press **T** to keep those times under LAST. Tap **8** four times and
+   **0** six times to make the same four-cylinder engine 90 × 92 mm.
+3. Press **F** again. Compare the results, then press **F2** to save.
+
+| Bore × stroke | Displacement | Peak hp / Nm | 0–60 mph | Quarter mile | Trap |
+| --- | --- | --- | --- | --- | --- |
+| 86 × 86 mm | 1,998 cc / 2.00 L | 243 / 250 | 7.70 s | 15.90 s | 100 mph |
+| 90 × 92 mm | 2,341 cc / 2.34 L | 259 / 270 | 7.03 s | 15.32 s | 102 mph |
+
+These are simulation results from `tests/quarter.c`. The graphical footer
+shows the split until the car completes the quarter. CAR shows both clocks.
+On the text dashboard both times are visible on every tuning page.
+
 ### Try wheelspin
 
 Load the Blown Big Block with **F4**, **4**. On CAR, compare **ROAD**
-with **TIRES**. Press **T** to stage. Hold **S** first, then hold **W** as well.
+with **TIRE**. Press **T** to stage. Hold **S** first, then hold **W** as well.
 The front brakes hold the car still while the driven tire spins. Press
 **F7** to watch the tire and exhaust. Release **S** while holding **W**
 to launch. The clock starts when the car moves. Use both keys for this
@@ -277,6 +305,8 @@ stays clear of smoke. Press **2** on CAR to put the car back on the road.
 | 1 / 2 (car panel) | Reduce / increase vehicle weight |
 | 3 / 4 (car panel) | Reduce / increase final drive |
 | 5 / 6 (car panel) | Select gearbox |
+| 7 / 8 (car panel) | Decrease / increase bore, 60–120 mm |
+| 9 / 0 (car panel) | Decrease / increase stroke, 50–120 mm |
 | H | Cycle engine layout |
 | T | Stage at idle in first gear |
 | W + S | At rest, apply throttle against the front brakes |
@@ -446,19 +476,29 @@ All three dashboards support `/TEST` for a silent video check.
 On the CAR panel, **1** removes 100 kg and **2** adds 100 kg. The range
 is 500–3,000 kg. One step below 500 selects the unloaded DYNO roller.
 **ROAD** measures vehicle speed. **TIRE** shows the equivalent speed of
-the driven wheel. When TIRE exceeds ROAD, the tire is slipping.
+the driven wheel. A higher TIRE speed means the tire is slipping.
 
-The timer runs on every page. **U** changes the speed display only. The
-finish is always 60 mph, or 96.56 km/h. Braking to rest rearms timing,
-as does staging. The clock counts through shifts and coasting. It uses
-the first moving tick through the first tick at or above 3,284 shaft RPM.
-Results are rounded to hundredths from 60 Hz ticks. At 99.98 s the clock
-reaches its limit. RETRY means the attempt cannot set a record.
+Both clocks run on every page, including F7. The first tick of forward
+motion counts. Shifting, coasting and flight count too. The first split
+is always 60 mph (96.56 km/h), at or above 3,284 normalized shaft RPM.
+The quarter uses road distance, so a stationary burnout adds nothing.
+On DYNO, the old roller 0–60 test still works and the quarter is off.
 
-Changing weight, traction control or other performance settings resets
-BEST and voids a moving attempt. LAST retains the most recent finish.
-Sound settings, units and the F7 cutaway leave the clock alone. Save
-manually after a personal best to keep it on disk.
+The quarter ends on the first tick covering 1,320 ft (402.336 m).
+Each 60 Hz tick adds normalized road speed to the distance accumulator.
+There are 7,344 units per meter. **TRAP** is the average speed over the
+final 66 ft, with both crossings interpolated to 1/256 tick. **PB** is the
+trap speed paired with the quickest quarter. **U** changes speed units.
+The last trap stays visible until another finish. Elapsed times display
+hundredths rounded from whole ticks. A slow car can finish the quarter
+before it reaches 60 mph.
+
+Stop or press **T** to rearm. A completed time stays visible until
+restaging or moving off again. Each clock has a 99.98 s limit. ERR or
+RETRY means that attempt cannot set a record. A performance edit clears
+both bests and voids an attempt in motion. LAST keeps the previous finishes.
+Sound, units and camera changes leave timing alone. Save manually after
+a personal best to keep it on disk.
 
 ### Save and load
 
@@ -481,17 +521,24 @@ Version 1–3 `.ENG` files load with stock gearing. Version 1 supplies the defau
 you can set a fresh BEST on street tires. DYNO roller records retain
 their BEST. Loading alone leaves the original file intact.
 
-Stock gearing and the legacy layout retain the older file formats.
+The writer uses the oldest format that can hold the tune.
 In a 44-byte version 3 file, the low five bits of
 the weight byte store mass in 100 kg steps, with zero for DYNO. The high
 three bits hold 1 for Street (TC off) or 2 for TC on. A little-endian
 word holds the best time in ticks, followed by the two check bytes.
 Changing final drive or engine layout uses a 46-byte version 4 file.
 A nonstock gearbox uses a 47-byte version 5 file.
-Keep a copy before replacing files used by older releases.
+
+A custom bore or stroke, or a completed quarter-mile best, uses a 53-byte
+version 6 file. After the gearbox byte come bore and stroke in mm (zero
+pair for stock), best quarter in ticks and that run’s trap speed in normalized
+road units. The last two values are little-endian words. Two check bytes
+follow. Partial runs and LAST stay in memory. Versions 1–5 load with
+factory geometry and no quarter record. Use a separate slot if you also
+play an older version, which cannot open v6.
 
 Loading restarts in neutral. The engine, boost, limiter, pops, sound
-settings, weight, TC setting, best time and Tandy mix travel with the
+settings, weight, TC setting, both records and Tandy mix travel with the
 build. Units, card routing, mute and /TWIN stay local. The DOS bench
 releases the keyboard, timer and sound card IRQ hooks for the garage.
 
@@ -508,12 +555,12 @@ practical subset in the DOS build.
 
 | Reference area | REV/88 treatment |
 | --- | --- |
-| Engine internals | Three base curves, live cylinder count, torque, idle, flywheel mass and redline |
+| Engine internals | Three base curves, cylinder count, bore, stroke, torque, idle, flywheel mass and redline |
 | Firing pattern and exhaust | Three pulse patterns, one exhaust control for tone and noise, switchable pops |
 | Forced induction | Natural, turbo or belt blower, adjustable boost, turbo lag, whine, hiss or flutter |
 | Transmission | Seven selectable gearbox presets, adjustable final drive, automatic clutch slip, manual clutch override, neutral, throttle latch and roller brake |
 | Limiter | Timed ignition cuts with adjustable duration or smooth RPM hold |
-| Vehicle | Adjustable mass, wheelspin, traction control, timed 0–60 runs and saved best times |
+| Vehicle | Adjustable mass, wheelspin, traction control, 0–60, quarter-mile elapsed time, trap speed and saved bests |
 | Measurements | Speed, estimated live and peak mechanical hp and Nm, full-load plot and RPM cursor in graphics modes |
 
 Firing patterns shape a chip effect. The model uses a torque curve for
@@ -525,6 +572,28 @@ and then shifts automatically with throttle-sensitive upshift and kickdown.
 T stages in drive. CVT adjusts the ratio continuously to hold
 a pedal-dependent engine speed; use the same drive controls. It omits detailed
 cylinder pressure, pipe acoustics and individual valve settings.
+
+### What changes when I bore or stroke the engine?
+
+On **CAR**, each tap changes the selected dimension by 1 mm. Bore is the
+cylinder diameter. Stroke is piston travel. The swept volume in cc
+is π × bore² × stroke × cylinders / 4,000 with both lengths in mm. CAR
+shows the total in cc and liters, plus the count and cc per cylinder.
+The total is rounded once, independently of the per-cylinder figure.
+Liters use the displayed cc divided by 1,000, rounded to two decimals.
+The twin rotor has two fixed 654 cc rotors and shows N/A for both
+piston controls. Switching back restores the piston settings.
+
+The pushrod family starts at 105 × 95 mm. Turbo and twin cam start at
+86 × 86 mm. The torque knob rates the whole engine at those dimensions.
+Stock curves are unchanged. Cylinder count still affects firing and the
+curve center. For a custom bore or stroke, the torque multiplier is
+`2V / (V + V0)`, using current and reference cc per cylinder. This models
+diminishing returns with fixed heads. Base torque tops out at 900 Nm
+before boost. Each extra mm of stroke moves the curve 30 rpm lower and
+each extra mm of bore moves it 10 rpm higher. The model leaves vehicle
+weight and the rev limiter under your control. These are illustrative
+relationships for comparing tunes.
 
 ### What determines acceleration?
 
@@ -711,7 +780,7 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
 cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
   tests/grip.c motor.c track.c factory.c dyno.c -o build/grip
 ./build/grip
-for name in inset lift; do
+for name in inset lift quarter; do
   cc -std=c89 -pedantic -Wall -Wextra -Werror -I. \
     "tests/$name.c" motor.c track.c factory.c dyno.c -o "build/$name"
   "./build/$name"
@@ -766,7 +835,10 @@ builds, comparing both PSG command streams under identical inputs.
 The engine test checks speed conversion, roller inertia, tuning limits,
 boost, shifts, power, muting, key decoding and over 40,000 randomized
 steps. The vehicle test checks all 24 weight comparisons above and
-the 0–60 clock. The grip test compares traction control on and off,
+the 0–60 clock. The quarter test checks dimensions, rotary behavior,
+curve changes, distance and trap crossings, slow finishes, both record
+pairs, restarts and timed manual, automatic and CVT launches.
+The grip test compares traction control on and off,
 checks the driven wheel angle, brake release, load transfer and smoke
 buildup and decay. The lift test drives a 1,200 kg car through takeoff,
 braking and recovery. The film test checks both memory layouts through

@@ -2,6 +2,57 @@
    Pressure uses half-PSI units, torque uses Nm, power uses mechanical hp. */
 #include "motor.h"
 
+/* The torque knob rates the complete engine at its family's reference
+   bore and stroke. Preserve the original curves of all existing tunes. */
+int motor_bore(const Motor *m)
+{
+    return m->bore ? m->bore : REF_BORE(m->engine);
+}
+
+int motor_stroke(const Motor *m)
+{
+    return m->stroke ? m->stroke : REF_STROKE(m->engine);
+}
+
+/* pi/4000 = 71/90400 to within 0.002 cc over the full range.
+   Multiply before rounding so the total is not a sum of rounded cc.
+   120*120*120*12*71 fits a signed 32-bit long. */
+static int swept(int bore, int stroke, int count)
+{
+    return (int)(((long)bore*bore*stroke*count*71+45200L)/90400L);
+}
+
+int motor_cc(const Motor *m, int count)
+{
+    if (m->config==CONFIG_ROTARY) return 654*count;
+    return swept(motor_bore(m),motor_stroke(m),count);
+}
+
+/* Hundredths of a liter from the displayed total. Always five columns. */
+void motor_liters(int cc, char s[6])
+{
+    int n=(cc+5)/10;
+    s[0]=n>=1000 ? '1' : ' ';
+    motor_drive_text(n%1000,s+1);
+}
+
+/* Only on edits and recall. The illustrative filling factor 2V/(V+V0)
+   gives diminishing returns with fixed heads. A longer stroke moves
+   peak filling down the rev range. Keep boosted torque * 16 signed. */
+void motor_geometry(Motor *m)
+{
+    int bore=REF_BORE(m->engine), stroke=REF_STROKE(m->engine);
+    int cc, total, rated;
+    m->size_nm=m->size_rpm=0;
+    if (m->bore==bore && m->stroke==stroke) m->bore=m->stroke=0;
+    if (!m->bore || m->config==CONFIG_ROTARY) return;
+    cc=motor_cc(m,1);
+    total=cc+swept(bore,stroke,1);
+    rated=(int)((2L*cc*m->torque+total/2)/total);
+    m->size_nm=(rated>900 ? 900 : rated)-m->torque;
+    m->size_rpm=(m->bore-bore)*10-(m->stroke-stroke)*30;
+}
+
 int motor_pressure(const Motor *m, int rpm)
 {
     int target = m->psi * 2;
@@ -17,7 +68,7 @@ int motor_curve(const Motor *m, int rpm, int boost)
     /* Peak filling moves up the rev range from pushrod to twin cam.
        Cylinder count nudges its location at the same base torque. */
     static const int centers[] = {3500,4600,5800};
-    int center=centers[m->engine];
+    int center=centers[m->engine]+m->size_rpm;
     int d, efficiency, base, extra;
     /* Different breathing envelopes, not measurements of specific cars. */
     if (m->config==CONFIG_V_TWIN) center-=550;
@@ -27,9 +78,9 @@ int motor_curve(const Motor *m, int rpm, int boost)
     d=(rpm-center-(m->cylinders-6)*100)/100;
     efficiency=64-d*d/(d<0 ? 112 : 60);
     if (efficiency < 17) efficiency = 17;
-    base = ((unsigned)m->torque * efficiency + 32U) >> 6;
+    base = ((unsigned)(m->torque+m->size_nm) * efficiency + 32U) >> 6;
     /* Approximate charge efficiency and account for blower drag. */
-    extra = base * boost / (m->induction == 2 ? 40 : 34);
+    extra = (unsigned)base * boost / (m->induction == 2 ? 40 : 34);
     return base + extra;
 }
 
@@ -45,14 +96,17 @@ unsigned curve_revision;
 void motor_measure(Motor *m)
 {
     static int engine=-1, config, cylinders, torque, induction, psi, redline, idle;
-    static int peak_nm, peak_hp;
+    static int peak_nm, peak_hp, size_nm, size_rpm;
     int n, rpm;
     if (engine != m->engine || config != m->config || cylinders != m->cylinders ||
+        size_nm != m->size_nm || size_rpm != m->size_rpm ||
         torque != m->torque || induction != m->induction ||
         psi != m->psi || redline != m->redline || idle != m->idle) {
         engine=m->engine;
         config=m->config;
         cylinders=m->cylinders;
+        size_nm=m->size_nm;
+        size_rpm=m->size_rpm;
         torque=m->torque;
         induction=m->induction;
         psi=m->psi;

@@ -355,83 +355,130 @@ static void setting(int i, int value, int page, int redraw)
     } else number(x+20,46,value,4,k==3 ? 12 : 11);
 }
 
+/* Share the 8x10 tach digits between the clocks. Repaint just the
+   changed glyphs, even while both timers are advancing at 60 Hz. */
+static void run_clock(int x,int ticks,int first,char *shown)
+{
+    char s[6];
+    int i;
+    if (ticks>0) track_time(ticks,s);
+    else strcpy(s," 0.00");
+    for (i=0;i<5;i++) {
+        if (i==2 || (!first && s[i]==shown[i])) continue;
+        shown[i]=s[i];
+        blit(x+i*10-(i>2 ? 6 : 0),14,4,10,rpm_font,s[i]==' ' ? 11 : s[i]-'0');
+    }
+}
+
 static void vehicle(const Motor *m, int redraw)
 {
-    static int mass,last,best,elapsed,state,grip,road,tire,metric,ratio,box;
-    int speed=motor_speed(m), rear=wheel_speed(m);
-    int status=m->elapsed<0 ? 0 : m->finished ? 1 : m->elapsed ? 2 : 3;
-    static const char *const lights[]={"RETRY"," DONE","  RUN","READY"};
+    static int mass,grip,road,tire,metric,ratio,box,bore,stroke,count;
+    static int times[6],state,trap,pb;
+    static char shown[10];
+    static const char *const lights[]={"OFF","ERR","END","RUN","RDY"};
+    int status=!m->mass ? 0 : m->quarter<0 ? 1 : m->trap ? 2 : m->quarter ? 3 : 4;
+    int k,b=m->config==CONFIG_ROTARY ? 0 : motor_bore(m), t=motor_stroke(m);
+    int v[6];
     char s[6];
-    /* The original title is centered at x245; this covers its complete
-       five-pixel-high glyph area without changing other panel assets. */
-    if (redraw) {
-        label(180,5,"5/6 BOX             ",11);
-        label(258,5,"3/4 FD",11);
+    if (redraw || mass!=m->mass) {
+        mass=m->mass;
+        if (mass) {
+            number(60,6,mass,4,15);
+            label(88,6,"KG",11);
+        } else label(60,6,"DYNO   ",14);
     }
     if (redraw || box!=m->gearbox_type) {
         box=m->gearbox_type;
-        label(224,5,motor_gearbox_name(m),14);
+        label(60,26,motor_gearbox_name(m),14);
     }
     if (redraw || ratio!=m->final_drive) {
         motor_drive_text(ratio=m->final_drive,s);
-        label(238,17,s,14);
+        label(60,16,s,15);
     }
-    if (redraw || mass!=m->mass) {
-        mass=m->mass;
-        dial(0,mass ? mass/100-4 : 0,0,26);
-        if (mass) {
-            number(12,46,mass,4,15);
-            label(42,46,"KG",11);
-        } else label(12,46," DYNO  ",14);
-    }
-    if (redraw || elapsed!=m->elapsed) {
-        static char shown[5];
-        int i;
-        elapsed=m->elapsed;
-        if (elapsed>0) track_time(elapsed,s);
-        else strcpy(s," 0.00");
-        for (i=0;i<5;i++) {
-            if (i==2 || (!redraw && s[i]==shown[i])) continue;
-            shown[i]=s[i];
-            blit(84+14*i+(i<2 ? 0 : -6),15,6,14,clock_font,
-                 s[i]==' ' ? 11 : s[i]-'0');
+    if (redraw || bore!=b || stroke!=t || count!=m->cylinders) {
+        int cc=motor_cc(m,m->cylinders);
+        bore=b;
+        stroke=t;
+        count=m->cylinders;
+        if (bore) {
+            number(66,36,bore,3,15);
+            number(66,46,stroke,3,15);
+            label(88,36,"MM",11);
+            label(88,46,"MM",11);
+        } else {
+            label(66,36,"  N/A ",8);
+            label(66,46,"  N/A ",8);
         }
-    }
-    if (redraw || last!=m->last) {
-        track_time(last=m->last,s);
-        label(114,36,s,15);
-    }
-    if (redraw || best!=m->best) {
-        track_time(best=m->best,s);
-        label(114,46,s,14);
-    }
-    if (redraw || state!=status) {
-        state=status;
-        label(276,17,lights[status],status==0 ? 12 : status==1 ? 10 : 15);
+        motor_liters(cc,s);
+        label(140,16,s,14);
+        for (k=0;k<5;k++) {
+            blit(154-10*k,5,4,10,rpm_font,cc ? cc%10 : 11);
+            cc/=10;
+        }
+        number(112,23,count,2,7);
+        number(138,23,motor_cc(m,1),4,15);
     }
     if (redraw || grip!=m->grip) {
         grip=m->grip;
-        label(212,17,grip==TRACTION ? "ON " : "OFF",grip==TRACTION ? 10 : 14);
+        label(150,31,grip==TRACTION ? "ON " : "OFF",grip==TRACTION ? 10 : 14);
+    }
+    if (redraw || state!=status) {
+        state=status;
+        label(192,17,lights[status],status==1 ? 12 : status==2 ? 10 : 11);
     }
     if (redraw || metric!=m->metric) {
         metric=m->metric;
-        label(278,35,metric ? "KM/H" : "MPH ",7);
-        label(278,46,metric ? "KM/H" : "MPH ",7);
+        label(158,39,metric ? "KM/H" : "MPH ",7);
+        label(158,47,metric ? "KM/H" : "MPH ",7);
+        label(244,48,metric ? "KM/H" : "MPH ",7);
+        trap=pb=-1;
     }
-    road=live_number(248,35,3,15,redraw ? -1 : road,speed);
-    tire=live_number(248,46,3,15,redraw ? -1 : tire,rear);
+    road=live_number(136,39,3,15,redraw ? -1 : road,motor_speed(m));
+    tire=live_number(136,47,3,14,redraw ? -1 : tire,wheel_speed(m));
+    v[0]=m->elapsed; v[1]=m->quarter;
+    v[2]=m->last; v[3]=m->q_last;
+    v[4]=m->best; v[5]=m->q_best;
+    for (k=0;k<6;k++) {
+        if (!redraw && times[k]==v[k]) continue;
+        times[k]=v[k];
+        if (k<2) run_clock(214+54*k,v[k],redraw,shown+5*k);
+        else {
+            track_time(v[k],s);
+            label((k&1) ? 274 : 220,k<4 ? 28 : 37,s,k<4 ? 15 : 14);
+        }
+    }
+    k=m->trap ? m->trap : m->last_trap;
+    if (trap!=k) {
+        trap=k;
+        if (trap) number(222,48,road_speed(trap,metric),3,15);
+        else label(222,48,"---",8);
+    }
+    if (pb!=m->best_trap) {
+        pb=m->best_trap;
+        if (pb) number(292,48,road_speed(pb,metric),3,14);
+        else label(292,48,"---",8);
+    }
 }
 
 static void tune(const Motor *m)
 {
-    static int page=-1, timer=-2, done=-1, rotor=-1;
+    static int page=-1, timer=-2, done=-1, rotor=-1, quarter=-1;
     int redraw=rebuild || page!=m->page;
     int rotating=m->config==CONFIG_ROTARY, layout_change=rotor!=rotating;
+    int finish=m->trap!=0;
+    int ticks=finish ? m->quarter : m->elapsed;
     rotor=rotating;
-    if (rebuild || timer!=m->elapsed || done!=m->finished) {
+    /* Keep the split in view until the quarter is complete. The CAR
+       panel shows both, including a late 0-60 on a very slow tune. */
+    if (rebuild || quarter!=finish) {
+        label(232,179,finish ? "1/4 " : "0-60",11);
+        quarter=finish;
+        timer=-2;
+    }
+    if (rebuild || timer!=ticks || done!=(finish || m->finished)) {
         char s[6];
-        timer=m->elapsed;
-        done=m->finished;
+        timer=ticks;
+        done=finish || m->finished;
         track_time(timer,s);
         label(268,179,timer<0 ? "RETRY" : s,done ? 14 : 15);
     }
@@ -589,7 +636,7 @@ static void plot(const int *data, int max, int c)
     int x,y,prev=-1;
     for (x=0; x<86; ++x) {
         if (!data[x]) continue;
-        y = (unsigned)data[x]*31U / max;
+        y = max>2114 ? (int)((long)data[x]*31/max) : (int)((unsigned)data[x]*31U/max);
         if (prev<0) prev=y;
         do {
             point(x,prev,c);

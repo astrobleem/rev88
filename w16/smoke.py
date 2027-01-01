@@ -10,6 +10,7 @@ hd32-fat.img (no MBR, root login with no password) and either stock W16.TAR or t
 Use a new output directory for each test. MODE may be VGA, EGA or stock CGA.
 Set W16_WAIT to the seconds to allow for boot, first paint and shutdown.
 Set W16_SAVE=1 to require a slot 1 save and changed preferences on exit.
+Set W16_SAVE=6 to require a 53-byte bore/stroke or quarter-mile record instead.
 Set W16_EXEC=1 to release the shell for the duration of a low-memory test.
 The temporary copy disables the mouse and enables the stock XMS options.
 W16_RAM_KB=608 uses a read-only test floppy, XMS off and the disk's
@@ -217,8 +218,9 @@ def main():
             raise SystemExit("No clean W16 exit. Inspect the output directory.")
         if b"bank " in log and b"unavailable (memory" in log:
             raise SystemExit("Cold API bank unavailable. Inspect the W16 log.")
-        if os.getenv("W16_SAVE") == "1":
-            for name, size in (("rev88-1.eng", 44), ("rev88.w16", 10)):
+        if os.getenv("W16_SAVE") in ("1", "6"):
+            version = 6 if os.getenv("W16_SAVE") == "6" else 3
+            for name, size in (("rev88-1.eng", 53 if version == 6 else 44), ("rev88.w16", 10)):
                 saved = subprocess.check_output(["mtype", "-i", disk, "::/root/" + name])
                 if len(saved) != size:
                     raise SystemExit("Bad file size for " + name)
@@ -227,9 +229,9 @@ def main():
                     for byte in saved[:-2]:
                         first = (first + byte) % 255
                         second = (second + first) % 255
-                    if (not saved.startswith(b"REV88\x03") or
+                    if (not saved.startswith(b"REV88" + bytes([version])) or
                             saved[-2:] != bytes((first, second))):
-                        raise SystemExit("Invalid version 3 garage record")
+                        raise SystemExit(f"Invalid version {version} garage record")
                 elif (not saved.startswith(b"REV88W\x01") or max(saved[7:9]) > 1 or
                       saved[-1] != 255 - saved[7] - 8 * saved[8]):
                     raise SystemExit("Invalid Win16 preference record")

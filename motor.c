@@ -65,7 +65,8 @@ void motor_preset(Motor *m, int engine)
     m->mass = STOCK_KG;
     m->final_drive = FINAL_DRIVE_STOCK;
     m->gearbox_type = BOX_STOCK;
-    m->best = 0;
+    m->bore=m->stroke=m->size_nm=m->size_rpm=0;
+    m->best=m->q_best=m->best_trap=0;
 }
 
 static void start(Motor *m)
@@ -88,6 +89,7 @@ static void start(Motor *m)
 void motor_init(Motor *m)
 {
     m->last = m->finished = 0;
+    m->quarter=m->trap=m->q_last=m->last_trap=0;
     m->metric = 0;
     m->card = 0;
     m->grip=STREET;
@@ -133,6 +135,7 @@ void motor_config_next(Motor *m)
         else if (m->config>=CONFIG_V_TWIN) m->cylinders=2;
         else m->cylinders=6;
     }
+    motor_geometry(m);
     m->fraction=0;
     track_edit(m);
 }
@@ -179,7 +182,25 @@ void motor_tune(Motor *m, int key)
                 m->shift=m->cut=m->auto_hold=0;
                 m->cvt_ratio=CVT_MAX;
             }
-        } else return;
+        } else {
+            int bore=motor_bore(m), stroke=motor_stroke(m);
+            if (m->config==CONFIG_ROTARY) return;
+            if (key<8) {
+                value=adjust(bore,dir,BORE_MIN,BORE_MAX);
+                if (value==bore) return;
+                m->bore=value;
+                m->stroke=stroke;
+            } else {
+                value=adjust(stroke,dir,STROKE_MIN,STROKE_MAX);
+                if (value==stroke) return;
+                m->stroke=value;
+                m->bore=bore;
+            }
+            motor_geometry(m);
+            m->fraction=0;
+            track_edit(m);
+            return;
+        }
     } else if (m->page) {
         switch (key / 2) {
         case 0: m->firing = adjust(m->firing,dir,0,2); return;
@@ -203,6 +224,7 @@ void motor_tune(Motor *m, int key)
     }
     if (*setting!=value) {
         *setting=value;
+        if (setting==&m->torque) motor_geometry(m);
         if (!m->mass) {
             /* A hot road tire can go straight onto the rollers. */
             m->wheel=m->shaft;
@@ -217,14 +239,14 @@ void motor_tune(Motor *m, int key)
    per mph. Keeping road/wheel state normalized to the original 4.08
    axle prevents a tune from instantaneously changing vehicle velocity.
    Only the foreground display calls speed(). */
-static int speed(int rpm,int metric)
+int road_speed(int rpm,int metric)
 {
     if (metric) return (rpm+17)/34;
     return (int)(((long)rpm*1000+27359L)/54718L);
 }
 
-int motor_speed(const Motor *m) { return speed(m->shaft,m->metric); }
-int wheel_speed(const Motor *m) { return speed(m->wheel,m->metric); }
+int motor_speed(const Motor *m) { return road_speed(m->shaft,m->metric); }
+int wheel_speed(const Motor *m) { return road_speed(m->wheel,m->metric); }
 
 void motor_drive_text(int ratio,char s[5])
 {
@@ -416,7 +438,7 @@ static int tire_force(Motor *m,int force,int locked,int normal)
     if (force>peak || m->wheel>m->shaft) {
         int delta=(force-sliding)/64;
         if (m->brake && !locked) delta-=140;
-        m->wheel=adjust(m->wheel,delta,0,19000);
+        m->wheel=adjust(m->wheel,delta,0,ROAD_MAX);
         if (m->wheel>m->shaft) return sliding;
     }
     m->wheel=0; /* recouple to road speed after integrating the car */
@@ -547,7 +569,7 @@ void motor_step(Motor *m, int keys)
             int delta=force/64;
             if (m->brake) delta-=140;
             else if (!drive) delta-=2;
-            m->wheel=adjust(m->wheel,delta,0,19000);
+            m->wheel=adjust(m->wheel,delta,0,ROAD_MAX);
             force=0;
         } else {
             /* A landing or downhill overspeed must not snap road speed
@@ -591,7 +613,7 @@ void motor_step(Motor *m, int keys)
         if (m->brake) accel -= 130;
     }
     if (locked) m->fraction=m->shaft=0;
-    else m->shaft=adjust(m->shaft,accel,0,19000);
+    else m->shaft=adjust(m->shaft,accel,0,ROAD_MAX);
     if (m->lift!=AERO_AIR && (m->grip==TRACTION || !m->mass || m->wheel<m->shaft))
         m->wheel=m->shaft;
     if (engaged) {

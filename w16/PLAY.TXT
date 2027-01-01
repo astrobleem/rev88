@@ -23,7 +23,7 @@ FIRST PULL
 Press F4, then 4 for the Blown Big Block. Try W in neutral.
 Press V for CAR, then T to stage in first. Hold S and add W.
 The front brakes hold the car while the driven tire spins.
-Compare TIRES speed with ROAD. Release S while holding W to
+Compare TIRE speed with ROAD. Release S while holding W to
 launch. The clock starts with road motion. E shifts up.
 
 The small oval beside the tach shows actual road movement, not tire spin.
@@ -60,7 +60,7 @@ N          Neutral
 Enter      Stop or start the engine
 Tab        Cycle ENGINE, SOUND and CAR
 V          Toggle CAR and ENGINE
-U          Switch MPH and km/h. Timing always ends at 60 MPH.
+U          Switch MPH and km/h. The first split stays at 60 MPH.
 T          Stage in first gear and clear the throttle
 W + S      At rest, give it gas against the front brakes
 G          Toggle traction control anywhere on the bench
@@ -88,8 +88,8 @@ Keys   ENGINE          SOUND                CAR
 1 / 2  Cylinders       Firing pattern       Weight in 100 kg
 3 / 4  Torque          Exhaust              Final drive
 5 / 6  Idle RPM        Turbo lag            Gearbox
-7 / 8  Redline         Blow-off sound
-9 / 0  Flywheel        Whine
+7 / 8  Redline         Blow-off sound       Bore 60-120 mm
+9 / 0  Flywheel        Whine                Stroke 50-120 mm
 
 On CAR, 3/4 adjusts final drive from 2.48 to 5.52 in 0.04 steps.
 On CAR, 5/6 chooses stock six-speed, muscle wide four, rally
@@ -103,6 +103,18 @@ keeps your previous finish as LAST. Try F4 then 3 for the
 Twin Cam Four. In first gear at full throttle, the simulated
 0-60 takes 9.43 s at 1400 kg and 6.68 s at 1000 kg.
 
+CAR shows total cc, liters and cc per cylinder. A longer
+stroke moves peak torque down the rev range. The twin rotor
+uses two fixed 654 cc rotors. 7/8 and 9/0 step by 1 mm on
+piston engines. Try F4, 3, select CAR, tap 6 five times for
+6AUTO, then G for TC ON. T stages and F launches.
+
+Read 0-60 and quarter mile side by side. TRAP is the average
+speed over the final 66 feet. PB is the trap speed from your
+quickest quarter. U changes units. T stages another try.
+Stationary wheelspin and DYNO add no distance. The clocks
+use simulated seconds. Slow displays can take longer.
+
 GARAGE
 ------
 Press F2, select 1-8, type a name and press Enter. Replacing
@@ -115,7 +127,10 @@ Version 1-3 files still load with factory 4.08 gearing. Older
 vehicle times become LAST on recall. DYNO records keep BEST.
 New nondefault final-drive or engine configuration tunes use
 46-byte version 4; stock legacy tunes preserve older formats.
-Nonstock gearbox tunes use 47-byte version 5.
+Nonstock gearbox tunes use 47-byte version 5. Older saves
+load with factory dimensions. A custom bore or stroke, or
+a quarter-mile best and its trap speed, uses 53-byte v6.
+Use a new slot if you also play an older release.
 The Tandy mix travels with each saved build. W16 uses one
 broker route at a time. Units and mute are saved separately
 in REV88.W16 on normal exit. DOS REV88.CFG stays untouched.

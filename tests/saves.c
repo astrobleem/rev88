@@ -527,6 +527,81 @@ static void gearbox_records(void)
     TEST(!remove(ENG));
 }
 
+/* Version 6 retains two distinct records, never the live run.
+   Recompute checksums for malformed but otherwise intact payloads. */
+static void quarter_records(void)
+{
+    Build a,b,c;
+    Byte data[54],bad[53];
+    FILE *fp;
+    int i;
+    static const Byte errors[][2]={
+        {44,7},{45,0},{45,59},{45,121},{46,0},{46,49},{46,121},
+        {48,24},{50,75},{39,32}
+    };
+    factory_build(3,&a);
+    a.motor.page=VEHICLE;
+    motor_tune(&a.motor,7);
+    motor_tune(&a.motor,9);
+    TEST(!build_write(1,&a,NULL) && !build_read(1,&b));
+    TEST(b.motor.bore==87 && b.motor.stroke==87 && !b.motor.q_best);
+    TEST(b.motor.size_nm==a.motor.size_nm && b.motor.size_rpm==a.motor.size_rpm);
+    a.motor.gearbox_type=BOX_AUTO;
+    a.motor.final_drive=FINAL_DRIVE_MIN;
+    a.motor.best=420;
+    a.motor.q_best=919;
+    a.motor.best_trap=5601;
+    a.motor.quarter=330;
+    a.motor.distance=432100;
+    a.motor.q_last=947;
+    a.motor.last_trap=5108;
+    TEST(!build_write(1,&a,&b) && !build_read(1,&c));
+    TEST(c.motor.gearbox_type==BOX_AUTO && c.motor.final_drive==FINAL_DRIVE_MIN);
+    TEST(c.motor.best==420 && c.motor.q_best==919 && c.motor.best_trap==5601);
+    TEST(!c.motor.q_last && !c.motor.last_trap && !c.motor.distance);
+    TEST(!c.motor.quarter && !c.motor.trap && !c.motor.trap_start);
+    fp=fopen(ENG,"rb");
+    TEST(fp && fread(data,1,sizeof(data),fp)==53 && !fclose(fp));
+    TEST(data[5]==6 && data[45]==87 && data[46]==87);
+    TEST(data[47]==151 && data[48]==3 && data[49]==225 && data[50]==21);
+    data[53]=0;
+    put(ENG,data,54); failed_read(1,BUILD_BAD);
+    put(ENG,data,52); failed_read(1,BUILD_BAD);
+    for (i=0;i<53;i++) {
+        memcpy(bad,data,53);
+        bad[i]^=1;
+        put(ENG,bad,53); failed_read(1,BUILD_BAD);
+    }
+    for (i=0;i<(int)(sizeof(errors)/sizeof(errors[0]));i++) {
+        memcpy(bad,data,53);
+        bad[errors[i][0]]=errors[i][1];
+        sums(bad,51);
+        put(ENG,bad,53); failed_read(1,BUILD_BAD);
+    }
+    for (i=0;i<4;i++) {
+        memcpy(bad,data,53);
+        if (i==0) bad[45]=bad[46]=86; /* noncanonical stock dimensions */
+        if (i==1) bad[49]=bad[50]=0;  /* missing best trap */
+        if (i==2) bad[47]=bad[48]=0;  /* missing ET */
+        if (i==3) bad[48]=0;          /* impossible 151-tick quarter */
+        sums(bad,51);
+        put(ENG,bad,53); failed_read(1,BUILD_BAD);
+    }
+    put(ENG,data,53);
+    TEST(build_write(1,&a,&b)==BUILD_CHANGED);
+    factory_build(4,&a);
+    a.motor.q_best=MAX_TIME;
+    a.motor.best_trap=ROAD_MAX;
+    TEST(!build_write(1,&a,&c) && !build_read(1,&b));
+    TEST(!b.motor.bore && !b.motor.stroke && b.motor.q_best==MAX_TIME);
+    TEST(!b.motor.best && b.motor.best_trap==ROAD_MAX);
+    motor_grip(&a.motor,TRACTION);
+    TEST(!build_write(1,&a,&b));
+    fp=fopen(ENG,"rb");
+    TEST(fp && fread(data,1,sizeof(data),fp)==44 && !fclose(fp));
+    TEST(data[5]==3 && !remove(ENG));
+}
+
 int main(void)
 {
     TEST(!NEWDIR("SAVETEST"));
@@ -538,6 +613,7 @@ int main(void)
     grip_records();
     drive_records();
     gearbox_records();
+    quarter_records();
 #ifdef REV_W16
     w16_store_tests();
 #endif

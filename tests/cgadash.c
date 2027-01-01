@@ -54,12 +54,25 @@ int main(int argc,char **argv)
         m->finished=i%29==0;
         m->last=600+i;
         m->best=400-i;
+        m->quarter=i%27==0 ? -1 : (i*17U)%6000;
+        m->q_last=i%15 ? 772+i : 0;
+        m->q_best=i%3 ? 660-i : 0;
+        m->trap=i%37==0 ? ROAD_MAX : 0;
+        m->last_trap=m->q_last ? 25*i : 0;
+        m->best_trap=m->q_best ? 9100-i : 0;
+        m->config=i%30<4 ? CONFIG_ROTARY : CONFIG_LEGACY;
+        m->cylinders=m->config==CONFIG_ROTARY ? 2 : i%12+1;
+        m->bore=120-i%61;
+        m->stroke=120-i%71;
+        motor_geometry(m);
         m->metric=i/43%2;
         m->grip=(i/15)%2 ? TRACTION : STREET;
         m->lift=(i/50)%3;
         m->oval_pos=i%64;
         draw(0);
     }
+    factory_build(4,&b);
+    m->page=VEHICLE;
     motor_stage(m);
     for (i=0;i<250;i++) {
         motor_step(m,i<125 ? GAS:i<160 ? BRAKE: GAS|BRAKE);
