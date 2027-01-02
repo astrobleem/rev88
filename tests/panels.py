@@ -258,6 +258,25 @@ def check_pipe(w16):
         layers.append((spans, frames))
         draw(screen, spans, frames[0])
     cold = bytes(screen)
+    # Eight columns of tread extend to the bumper. Each has five
+    # rows that the regular compressed-suspension runs cannot cover.
+    lip = tables['lip_top']
+    strips = tables['lip_tread']
+    assert len(lip) == 8 and len(strips) == 40*sizes['tread_count']
+    for i,top in enumerate(lip):
+        col = 72+4*i
+        assert left[top] <= col and left[top-1] >= col+4
+        for y in range(top,top+5):
+            assert used.isdisjoint(range(y*160+col,y*160+col+4))
+    assert len(set(strips[i:i+40] for i in range(0,len(strips),40))) == 6
+    # Leave shadow between the metal collar and the tread at rest.
+    assert all(not any(cold[y*160+63:y*160+71]) for y in range(94,111))
+    # Every lit jet must reach the pipe mouth at (66, 102).
+    spans, frames = layers[2]
+    for frame in frames[1:]:
+        lit = bytearray(cold)
+        draw(lit, spans, frame)
+        assert lit[102*160+33] != cold[102*160+33]
     assert len(tables['vapor_levels']) == 8*10*12
     vap = iter(tables['vapor_bg'])
     assert unpack(vap,1920) == b''.join(cold[y*160:y*160+48] for y in range(76,116))

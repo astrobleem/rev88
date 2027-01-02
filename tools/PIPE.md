@@ -56,8 +56,8 @@ Other builds can lift earlier or stay on the ground.
 
 The camera is 16.5 cm above the road. A recessed mesh grille carries the
 88 badge. A dark inner liner closes the wheel arch behind the tread.
-The Bloodshot scene has a separate wheel, body and roller cradle. At
-1280x880 the composition leaves room to reduce to 320x182 with tall DOS
+The Bloodshot scene has a separate wheel, body and roller cradle. The
+1280x880 reference and 640x440 spin frames reduce to 320x182 with tall DOS
 pixels on a 4:3 screen. The remaining 18 rows hold gear, RPM, speed, grip
 status and the return key. Ordered dithering stays fixed in screen space.
 
@@ -69,6 +69,12 @@ status and the return key. Ordered dithering stays fixed in screen space.
   reference per revolution. At low speed the loops use the actual angle.
   At speed, bounded forward steps and a longer exposure avoid a stopped or
   backward-looking wheel on a slow screen. Use TIRES on CAR for measurement.
+  Eight groups of eight pixels follow the underside of the bumper.
+  For each exposure the game keeps 40 extra bytes of tread, five rows
+  per group. Compression hides rows from the top. Rebound reveals the
+  current angle even if the last change of stance happened at rest.
+  The first five rows of tire in the roller bed also turn with the wheel.
+  The drum starts to cover the rubber at row 141.
 * **Pavement.** Each 60 Hz tick adds the unrounded road speed to a separate
   distance counter. Foreground grit moves down and left at about 96
   source pixels per second horizontally at 60 mph and 192 at 120 mph.
@@ -92,8 +98,8 @@ status and the return key. Ordered dithering stays fixed in screen space.
 * **Exhaust.** Eight density masks give idle vapor a repeating cadence
   based on the idle setting. A limiter event or pop lights the pipe.
   The motor holds a short flash across several ticks for slow adapters.
-  The jet includes the cold mouth, blue core, orange plume and reflected
-  light. There are six hot exposures on DOS and four on W16.
+  The jet starts inside the rolled lip. A blue cone feeds a white core
+  and a turbulent amber plume. The flash pass lights the sleeve and rim. There are six hot exposures on DOS and four on W16.
 * **Smoke.** The offline solver injects density behind the slipping
   contact patch, advects it in three dimensions, projects the velocity
   field and integrates light along camera rays. The wheel and body block
@@ -135,7 +141,7 @@ about 10 KiB more disk space for the precomputed needle paths.
 
 W16 uses a single packed surface and rebuilds the clean region when smoky.
 It samples every other smoke map. The active Win16 resource holds
-13,606 bytes for the dashboard or 6,584 for the camera. F7 also
+13,606 bytes for the dashboard or 7,342 for the camera. F7 also
 loads one temporary resource at a time for backgrounds, wheel frames
 and exhaust. On ordinary W16 the GDI adapter groups
 2x2 camera pixels and leaves the instrument row at full detail. With the
@@ -160,7 +166,9 @@ cp tools/revpipe.blood "$BLOODSHOT_ROOT/src/examples/flagship/"
     export BLOODSHOT_TRACE=cpu
     ./scripts/bloodshot verify revpipe
     BLOODSHOT_SPP=18 ./target/revpipe --size 1280x880 --stills target/plates \
-        --at f0,f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13,f14,f15,f16,f17,f18,f19,f20,f21,f22,f23,f24,f35,f60,f61,f62,f63,f64,f65
+        --at f0,f24,f35,f60,f63,f65
+    BLOODSHOT_SPP=18 ./target/revpipe --size 640x440 --stills target/plates \
+        --at f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13,f14,f15,f16,f17,f18,f19,f20,f21,f22,f23
 )
 mkdir -p build/volume
 g++ -std=c++17 -fopenmp -O3 -ffast-math -march=native -Wall tools/volume.cpp -o build/volume/smoke
@@ -177,8 +185,14 @@ height, frame stride and first output tick. It warms up from tick zero.
 The 32 premultiplied RGBA frames feed a loop with overlapping exposures
 at the join. Floating-point rounding can vary by compiler and CPU.
 
-The game uses frames 0 through 23 for the wheel, 24 for flame lighting
-and 35 for the stand. Frames 25 through 31 give seven body pitch poses
+Every angle in frames 0 through 23 renders the complete rear assembly.
+Frame 0 supplies the cold outlet and frame 24 supplies its flash lighting.
+The mouth projects to (66.5, 102.5). Keep the gap between the collar and
+tire in shadow and align both the jet and idle vapor with the mouth. DOS
+reserves the larger of the hot patch and the 1,920-byte idle patch
+before the wheel schedule in the shared workspace.
+
+Frame 35 supplies the stand. Frames 25 through 31 give seven body pitch poses
 for offline film work. Frames 35 through 58 cover a full wheel cycle on
 the drums. Frame 59 adds the light pass on the stand. Frame 60 shows the
 brake lamp. Frames 61–64 show braking, unloaded suspension, both wheels
@@ -261,7 +275,7 @@ original `motor.h`. Use the same compiler, adapter and CPU for each run.
 | F7 driving | 73.874 | 12.194 | 6.06× |
 | F7 dense burnout | 179.221 | 22.080 | 8.12× |
 
-These are emulator measurements with the MartyPC 0.4.1 core,
+These measurements predate the new tread and exhaust. They used the MartyPC 0.4.1 core,
 IBM 5160, 4.772727 MHz 8088, wait states on, 640 KiB, CGA and GLaBIOS.
 The DOS clock is coarse. A separate `REVGA /CGA /DEMO` run with the
 actual timer, input and speaker rendered 554 frames over 871 ticks,

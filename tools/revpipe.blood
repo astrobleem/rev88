@@ -50,13 +50,13 @@ priv fn framing(mut args: bloodshot.FilmParams) -> Lens fails { bloodshot.Error 
         name: "ev", domain: .Camera, initial: 1.26, min: -3.0, max: 4.0, help: "Shot ev"
     })?
     let pipe_x = args.float(bloodshot.FloatParam {
-        name: "pipe_x", domain: .Camera, initial: -0.112, min: -3.0, max: 4.0, help: "Shot pipe_x"
+        name: "pipe_x", domain: .Camera, initial: -0.208, min: -3.0, max: 4.0, help: "Shot pipe_x"
     })?
     let pipe_y = args.float(bloodshot.FloatParam {
         name: "pipe_y", domain: .Camera, initial: 0.266, min: -3.0, max: 4.0, help: "Shot pipe_y"
     })?
     let pipe_z = args.float(bloodshot.FloatParam {
-        name: "pipe_z", domain: .Camera, initial: 0.586, min: -3.0, max: 4.0, help: "Shot pipe_z"
+        name: "pipe_z", domain: .Camera, initial: 0.608, min: -3.0, max: 4.0, help: "Shot pipe_z"
     })?
     Lens {
         eye_x: eye_x.to_f32()
@@ -87,6 +87,8 @@ pub struct Rear {
     priv studs: bloodshot.MeshId
     priv outlet: bloodshot.MeshId
     priv cuts: bloodshot.MeshId
+    priv lipring: bloodshot.MeshId
+    priv sleeve: bloodshot.MeshId
     priv bore: bloodshot.MeshId
     priv band: bloodshot.MeshId
     priv tube: bloodshot.MeshId
@@ -124,19 +126,22 @@ priv fn tread() -> bloodshot.Mesh3D {
     for row in 0..24 {
         let a = row.to_f32() * std.f32.TAU / 24.0
         let root = at(0.0,0.0,0.0).pitch(a)
-        m.push_beveled_box(vec(0.038,0.077,0.019),0.003,2,root.compose(at(0.0,0.0,0.34)))
+        m.push_beveled_box(vec(0.041,0.078,0.019),0.002,2,root.compose(at(0.0,0.0,0.34)))
         for lane in 0..2 {
             let k = lane.to_f32()*2.0 - 1.0
             let rake = bloodshot.Transform3D {
                 x: vec(1.0,k*0.49,0.0), y: vec(0.0,1.0,0.0), z: vec(0.0,0.0,1.0)
             }
             let block = root.compose(at(k*0.055,-0.012,0.338))
-            m.push_beveled_box(vec(0.053,0.069,0.021),0.0035,2,block.compose(rake))
+            m.push_beveled_box(vec(0.055,0.073,0.021),0.0025,2,block.compose(rake))
             let shoulder = root.compose(at(k*0.115,0.012,0.332))
             let tilt = bloodshot.Transform3D {
                 x: vec(1.0,k*0.32,-k*0.14), y: vec(0.0,1.0,0.0), z: vec(k*0.14,0.0,1.0)
             }
-            m.push_beveled_box(vec(0.049,0.067,0.023),0.004,2,shoulder.compose(tilt))
+            // A shallow sipe cuts the shoulder without cutting the rib.
+            let pad = shoulder.compose(tilt)
+            m.push_beveled_box(vec(0.051,0.027,0.022),0.002,2,pad.compose(at(0.0,0.024,0.0)))
+            m.push_beveled_box(vec(0.051,0.040,0.022),0.002,2,pad.compose(at(0.0,-0.017,0.0)))
         }
     }
     move m
@@ -204,8 +209,8 @@ priv fn skin(u: f32,y: f32,lift: f32) -> bloodshot.V3 {
     let lip = ease((u-0.78)/0.22)
     let crown = shoulder(u)
     let sill = hem(u)
-    let depth = 0.015*crest((y-crown-0.021)/0.056) + 0.006*crest((y-sill-0.078)/0.107)
-        - 0.019*crest((y-sill+0.006)/0.044) - 0.049*ease((y-crown-0.06)/0.151)
+    let depth = 0.015*crest((y-crown-0.021)/0.056) + 0.010*crest((y-sill-0.078)/0.094)
+        - 0.022*crest((y-sill+0.006)/0.039) - 0.049*ease((y-crown-0.06)/0.151)
 
     let offset = lift + depth*(1.0-0.77*lip)
     vec(x+0.033*lip+0.002*crest((u-0.974)/0.022)+wrap*offset,
@@ -255,10 +260,10 @@ priv fn sheet(layer: u64,u: f32,v: f32) -> bloodshot.V3 {
         return skin(t,y,0.010)
     }
     if layer == 5 {
-        return skin(u,h-0.015+0.021*v,0.002+0.004*std.f32.sin(v*std.f32.PI))
+        return skin(u,h-0.020+0.027*v,0.002+0.004*std.f32.sin(v*std.f32.PI))
     }
     if layer == 6 {
-        let y = h+0.005*v
+        let y = h+0.0065*v
         return skin(u,y,0.006)
     }
     if layer == 8 {
@@ -318,7 +323,7 @@ priv fn surface(layer: u64,across: u64,high: u64) -> bloodshot.Mesh3D {
 
 priv fn honeycomb() -> bloodshot.Mesh3D {
     let m = bloodshot.Mesh3D {}
-    let strut = bloodshot.TubeOptions { r0: 0.00160, r1: 0.00160, segments: 5, cap: false }
+    let strut = bloodshot.TubeOptions { r0: 0.00185, r1: 0.00185, segments: 5, cap: false }
     for j in 0..8 {
         let y = 0.427+j.to_f32()*0.023
         for i in 0..46 {
@@ -345,7 +350,7 @@ priv fn script() -> bloodshot.Mesh3D {
     let m = bloodshot.Mesh3D {}
     for i in 0..2 {
         let t = 0.558+i.to_f32()*0.043
-        let stroke = bloodshot.TubeOptions { r0: 0.00465, r1: 0.00465, segments: 7 }
+        let stroke = bloodshot.TubeOptions { r0: 0.0051, r1: 0.0051, segments: 7 }
         for j in 0..3 {
             let h = j.to_f32()*4.0
             m.push_tube(badgepoint(t,0.0,h,-0.013),badgepoint(t,5.5,h,-0.013),stroke)
@@ -370,11 +375,11 @@ priv fn slash() -> bloodshot.Mesh3D {
 
 priv fn diodes() -> bloodshot.Mesh3D {
     let m = bloodshot.Mesh3D {}
-    for i in 0..58 {
-        let u = 0.12+0.0124*i.to_f32()
-        let left = skin(u,surround(u,1.0),0.0137)
-        let right = skin(u+0.0065,surround(u+0.0065,1.0),0.0137)
-        m.push_tube(left,right,bloodshot.TubeOptions { r0: 0.00235, r1: 0.00235, segments: 5 })
+    for i in 0..43 {
+        let u = 0.125+0.017*i.to_f32()
+        let left = skin(u,surround(u,1.0),0.015)
+        let right = skin(u+0.009,surround(u+0.009,1.0),0.015)
+        m.push_tube(left,right,bloodshot.TubeOptions { r0: 0.0035, r1: 0.0035, segments: 5 })
     }
     move m
 }
@@ -462,18 +467,18 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
     let nickel = alloy(0.74,0.82,0.9,0.145)
     let chrome = alloy(0.9,0.92,0.955,0.075)
     let black = bloodshot.Material3D { albedo: vec(0.004,0.005,0.007), roughness: 0.89 }
-    let rubber = bloodshot.Material3D { albedo: vec(0.031,0.033,0.037), roughness: 0.53 }
+    let rubber = bloodshot.Material3D { albedo: vec(0.038,0.040,0.044), roughness: 0.48 }
     let paint = bloodshot.Material3D {
-        albedo: vec(0.54,0.006,0.010), metallic: 0.48, roughness: 0.205
-        clearcoat: 0.79, coat_roughness: 0.075
+        albedo: vec(0.49,0.003,0.008), metallic: 0.48, roughness: 0.205
+        clearcoat: 0.79, coat_roughness: 0.057
     }
     let angle = (if pose<24 { pose } else { 0u64 }).to_f32() * std.f32.TAU / 144.0
     let wheel = at(0.0,0.348+gap,0.0).pitch(-angle)
     s.instance(r.tire,wheel.compose(axle(0.0)),black)
     s.instance(r.lugs,wheel,rubber)
-    s.instance(r.brake,wheel.compose(axle(0.014)),alloy(0.122,0.135,0.15,0.54))
+    s.instance(r.brake,wheel.compose(axle(0.014)),alloy(0.036,0.04,0.055,0.72))
     s.instance(r.bead,wheel.compose(axle(0.158)),rubber)
-    s.instance(r.side,wheel.compose(axle(0.162)),bloodshot.Material3D { albedo: vec(0.56,0.53,0.46) })
+    s.instance(r.side,wheel.compose(axle(0.162)),bloodshot.Material3D { albedo: vec(0.32,0.31,0.28) })
     s.instance(r.side,wheel.compose(axle(0.16).scaled(0.91,1.0,0.91)),rubber)
     s.instance(r.rim,wheel.compose(axle(0.0)),nickel)
     s.instance(r.spokes,wheel,alloy(0.42,0.48,0.55,0.24))
@@ -488,28 +493,38 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
     let tilt = if frame==61 { -0.0068f32 } else if frame==64 { 0.0086f32 } else { pitch }
     let body = at(0.0,0.348+gap+extension,-1.76).pitch(tilt).compose(at(0.0,-0.348,1.76))
     let tip = body.compose(bloodshot.Transform3D.align_y(vec(t0.pipe_x,t0.pipe_y,t0.pipe_z),vec(-0.025,-0.05,1.0)))
-    s.instance(r.outlet,tip,nickel)
+    s.instance(r.outlet,tip,alloy(0.41,0.445,0.52,0.21))
+    // Double-walled stainless rim, blued weld and a recessed inner sleeve.
+    s.instance(r.lipring,tip,chrome)
+    s.instance(r.sleeve,tip,alloy(0.128,0.155,0.205,0.26))
+    s.instance(r.band,tip.compose(at(0.0,-0.026,0.0)),alloy(0.21,0.245,0.47,0.23))
+    s.instance(r.band,tip.compose(at(0.0,-0.044,0.0)),alloy(0.76,0.33,0.08,0.23))
     s.instance(r.bore,tip,black)
     s.instance(r.band,tip.compose(at(0.0,-0.116,0.0)),chrome)
-    s.instance(r.tube,body.compose(at(-0.4,0.274,0.402).compose(axle(0.0))),black)
+    s.instance(r.tube,body.compose(at(-0.512,0.274,0.402).compose(axle(0.0))),black)
     s.instance(r.plate,body.compose(at(-0.53,0.352,0.438).scaled(0.64,0.101,0.115)),black)
     // Deep underside with a pair of diffuser strakes beyond the tip.
     for i in 0..3 {
-        let x = -0.303-i.to_f32()*0.122
-        s.instance(r.plate,body.compose(at(x,0.268,0.494).pitch(-0.278).scaled(0.012,0.175,0.287)),alloy(0.058,0.068,0.087,0.32))
+        let x = -0.369-i.to_f32()*0.122
+        s.instance(r.plate,body.compose(at(x,0.268,0.494).pitch(-0.278).scaled(0.018,0.163,0.287)),alloy(0.091,0.108,0.143,0.29))
     }
-    s.instance(r.band,tip.compose(at(0.0,-0.155,0.0)),alloy(0.31,0.32,0.37,0.12))
+    s.instance(r.band,tip.compose(at(0.0,-0.155,0.0)),alloy(0.31,0.32,0.37,0.145))
+
+    // Swept lower diffuser shelf catching a narrow cool reflection.
+    s.instance(r.plate,body.compose(at(-0.475,0.150,0.471).pitch(-0.115).scaled(0.414,0.017,0.231)),alloy(0.064,0.086,0.124,0.25))
+    // A narrow return on the diffuser, behind the rolled end of the tip.
+    s.instance(r.plate,body.compose(at(-0.096,0.283,0.422).pitch(-0.22).scaled(0.010,0.151,0.074)),alloy(0.064,0.071,0.098,0.38))
 
     // A separate lighting plate records the bounce on the rolled lip,
     // paint and ground. The translucent stream is integrated offline.
     if pose == 24 {
         s.point_light(r.card, bloodshot.PointLight3D {
             position: vec(t0.pipe_x,t0.pipe_y,t0.pipe_z+0.018)
-            intensity: vec(0.005,0.045,0.18), softening2: 0.0012, radius: 0.032
+            intensity: vec(0.009,0.057,0.236), softening2: 0.0012, radius: 0.032
         })
         s.point_light(r.card, bloodshot.PointLight3D {
             position: vec(t0.pipe_x,t0.pipe_y-0.012,t0.pipe_z+0.18)
-            intensity: vec(0.72,0.182,0.029), softening2: 0.005, radius: 0.063
+            intensity: vec(0.95,0.248,0.038), softening2: 0.005, radius: 0.063
         })
     }
 
@@ -518,7 +533,7 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
     s.instance(r.recess,body,black)
     s.instance(r.lensbox,body,alloy(0.34,0.005,0.004,0.19))
     s.instance(r.ribbon,body,bloodshot.Material3D {
-        albedo: vec(0.0,0.0,0.0), emission: if stop { vec(21.0,0.79,0.21) } else { vec(4.1,0.022,0.001) }
+        albedo: vec(0.0,0.0,0.0), emission: if stop { vec(21.0,0.79,0.21) } else { vec(3.4,0.004,0.001) }
     })
     s.instance(r.bar,body,bloodshot.Material3D {
         albedo: vec(0.0,0.0,0.0), emission: if stop { vec(10.5,0.082,0.018) } else { vec(1.88,0.003,0.001) }
@@ -528,18 +543,18 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
     s.instance(r.arch,body,black)
     s.instance(r.liner,body,black)
     s.instance(r.badge,body,bloodshot.Material3D {
-        albedo: vec(0.68,0.72,0.75), metallic: 0.58, roughness: 0.254
+        albedo: vec(0.82,0.85,0.89), metallic: 0.58, roughness: 0.254
     })
     s.instance(r.stripes,body,bloodshot.Material3D {
         albedo: vec(0.96,0.042,0.009), metallic: 0.29, roughness: 0.321
     })
     s.instance(r.lamps,body,bloodshot.Material3D {
-        albedo: vec(0.0,0.0,0.0), emission: if stop { vec(31.0,2.9,1.6) } else { vec(6.7,0.136,0.01) }
+        albedo: vec(0.0,0.0,0.0), emission: if stop { vec(31.0,2.9,1.6) } else { vec(8.1,0.34,0.037) }
     })
     s.instance(r.brow,body,paint)
     s.instance(r.front,body,black)
     s.instance(r.lip,body,paint)
-    s.instance(r.mesh,body,alloy(0.087,0.094,0.102,0.35))
+    s.instance(r.mesh,body,alloy(0.087,0.092,0.108,0.335))
     s.instance(r.plate,body.compose(at(-0.536,0.33,-0.08).scaled(0.683,0.33,1.16)),black)
     s.instance(r.tube,body.compose(at(-0.503,0.195,0.114).compose(axle(0.0))),black)
     s.instance(r.tube,body.compose(at(-0.535,0.31,0.047).compose(axle(0.0))),nickel)
@@ -564,10 +579,12 @@ priv fn shot(r: Rear, mut s: bloodshot.Scene3D, frame: u64) {
     if frame==65 {
         s.area_light(r.card,vec(-0.48,0.054,-0.52),vec(0.18,0.0,0.17),up,1.86,0.050,vec(2.85,5.45,10.35))
     }
-    s.area_light(r.card,vec(-1.22,1.4,1.9),aim,up,1.62,0.94,vec(39.0,26.0,19.0))
+    // Narrow strip in the rolled lip and a rake along the diffuser.
+    s.area_light(r.card,vec(-0.56,0.095,1.17),vec(-0.208,0.245,0.58),up,0.72,0.038,vec(2.8,3.7,5.6))
+    s.area_light(r.card,vec(-1.22,1.4,1.9),aim,up,1.62,0.94,vec(34.0,20.0,14.0))
     s.area_light(r.card,vec(0.87,1.12,-0.4),aim,up,0.53,1.41,vec(10.0,19.0,34.0))
-    s.area_light(r.card,vec(0.81,0.16,1.8),aim,up,1.2,0.18,vec(8.0,10.0,14.0))
-    s.area_light(r.card,vec(1.73,0.934,0.369),vec(0.132,0.41,0.37),up,0.103,0.87,vec(9.7,3.8,1.5))
+    s.area_light(r.card,vec(0.81,0.16,1.8),aim,up,1.2,0.18,vec(9.0,11.4,15.8))
+    s.area_light(r.card,vec(1.73,0.934,0.369),vec(0.132,0.41,0.37),up,0.103,0.87,vec(10.8,3.8,1.5))
 }
 
 impl bloodshot.Painter for Rear {
@@ -587,9 +604,9 @@ priv fn film(lens: Lens) -> bloodshot.Scene<Rear> fails { bloodshot.Error } {
     let r = Rear {
         lens,
         tire: g.add(bloodshot.Mesh3D.lathe([
-            pt(0.172,-0.145),pt(0.26,-0.16),pt(0.3,-0.158),pt(0.32,-0.148)
-            pt(0.33,-0.12),pt(0.335,-0.04),pt(0.335,0.04),pt(0.33,0.12)
-            pt(0.32,0.148),pt(0.30,0.158),pt(0.263,0.163),pt(0.23,0.158)
+            pt(0.172,-0.145),pt(0.26,-0.16),pt(0.3,-0.158),pt(0.326,-0.148)
+            pt(0.334,-0.12),pt(0.337,-0.04),pt(0.337,0.04),pt(0.334,0.12)
+            pt(0.326,0.148),pt(0.30,0.158),pt(0.263,0.163),pt(0.23,0.158)
             pt(0.211,0.157),pt(0.192,0.148),pt(0.172,0.145),pt(0.172,-0.145)
         ],96))
         lugs: g.add(tread())
@@ -607,13 +624,21 @@ priv fn film(lens: Lens) -> bloodshot.Scene<Rear> fails { bloodshot.Error } {
             pt(0.035,0.036),pt(0.032,0.066),pt(0.023,0.07),pt(0.0,0.07)
         ],48))
         outlet: g.add(bloodshot.Mesh3D.lathe([
-            pt(0.081,-0.19),pt(0.091,-0.177),pt(0.094,-0.135),pt(0.094,-0.01)
-            pt(0.095,-0.005),pt(0.094,0.0),pt(0.091,0.003),pt(0.086,0.003)
+            pt(0.081,-0.19),pt(0.091,-0.177),pt(0.094,-0.135),pt(0.094,-0.012)
+            pt(0.095,-0.007),pt(0.094,0.0),pt(0.091,0.003),pt(0.086,0.003)
             pt(0.084,0.0),pt(0.084,-0.01)
         ],80))
         cuts: g.add(machined())
-        bore: g.add(bloodshot.Mesh3D.lathe([pt(0.084,-0.009),pt(0.084,-0.177),pt(0.0,-0.177)],80))
-        band: g.add(bloodshot.Mesh3D.ring(0.093,0.1,0.016,0.002,80))
+        lipring: g.add(bloodshot.Mesh3D.lathe([
+            pt(0.095,-0.014),pt(0.098,-0.009),pt(0.098,0.001),pt(0.096,0.005)
+            pt(0.092,0.007),pt(0.085,0.007),pt(0.083,0.005),pt(0.083,-0.006)
+        ],96))
+        sleeve: g.add(bloodshot.Mesh3D.lathe([
+            pt(0.083,-0.005),pt(0.079,-0.022),pt(0.077,-0.026),pt(0.074,-0.026)
+            pt(0.073,-0.028),pt(0.073,-0.036)
+        ],96))
+        bore: g.add(bloodshot.Mesh3D.lathe([pt(0.073,-0.035),pt(0.071,-0.177),pt(0.0,-0.177)],80))
+        band: g.add(bloodshot.Mesh3D.ring(0.093,0.098,0.011,0.002,80))
         tube: g.add(bloodshot.Mesh3D.cylinder(0.063,0.62,64,true))
         bumper: g.add(surface(0,120,84))
         recess: g.add(surface(1,112,24))

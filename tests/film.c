@@ -166,6 +166,39 @@ int main(int argc,char **argv)
     m->state=OFF;
     draw(m,1);
     _fmemcpy(reference,screen,BYTES);
+    /* Move just the wheel. Check the shoulder beside the pipe, the
+       five rows the bumper can obscure and the last visible rows on
+       the stand. Neither the pipe nor the parked body should move. */
+    {
+        int k, mass=m->mass;
+        for (k=0;k<3;k++) {
+            if (k==2) m->mass=0;
+            m->wheel=k==1 ? 1000 : 50;
+            m->wheel_phase=0;
+            draw(m,1);
+            _fmemcpy(reference,screen,BYTES);
+            m->wheel_phase=4;
+            draw(m,1);
+            assert(diff(144,81,168,86)>2);
+            assert(diff(144,86,156,122)>15);
+            assert(diff(156,136,220,141)>5);
+            assert(!diff(0,0,144,136));
+            m->squat=160;
+            if (m->mass) {
+                draw(m,0);
+                _fmemcpy(reference,screen,BYTES);
+                m->wheel_phase=0;
+                draw(m,1);
+                assert(!diff(144,81,168,86));
+                assert(diff(144,86,156,122)>15);
+            }
+            m->squat=0;
+        }
+        m->mass=mass;
+        m->wheel=m->wheel_phase=0;
+        draw(m,1);
+        _fmemcpy(reference,screen,BYTES);
+    }
     m->state=RUN;
     frames=i;
     shot=0;

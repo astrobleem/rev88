@@ -18,40 +18,38 @@ def noise(x,y,seed):
 
 
 def stream(x,y,t,length):
-    """Projected flame down the outlet axis. A cold blue inner cone
-    precedes the hotter, expanding combustion gases. Advect turbulence
-    out of the bore, increasing the breakup with distance.
-    Coordinates here are in the 320 x 182 picture, before the HUD.
+    """Integrate an expanding blue jet, hot core and torn outer tongues.
+    Work in picture pixels. The elliptical near edge stays inside the lip.
     """
-    dist = 91.5-x
-    u = dist/length
-    v = (y-101.5-0.035*dist)/17.
-    growth = ease((dist+5)/60)
-    a = dist/25.-t
-    bend = noise(a*0.7,v*0.69+t*.15,177)
-    rag = (noise(a*1.25,v*2.3+.21*t,111)*.61 +
-           noise(a*2.47,v*4.1+bend,41)*.39 +
-           noise(a*4.93,v*8.13,144)*.26)
-    v = v + (.06+.18*growth)*bend + .19*growth*rag
-    u = u + .074*rag + .15*bend*growth
-    width = .82-.31*ease(u*3.4)+.52*ease((u-.28)*2.85)
-    # Turbulent mantle with an increasingly ragged tip.
-    r = np.sqrt((v/width)**2 + (np.minimum(0,dist)/10.8)**2)
-    edge = r + (.06+.33*growth)*rag
-    core = ease((1.02-edge)*2.6)
-    base = np.exp(-r*r*1.39)
-    tail = 1-ease((u+.25*r-.74+.18*rag)/.44)
-    blue = 1-ease((u+.16*r-.22+.06*bend)*4.)
-    yellow = ease((u-.18+.19*(1-r))*3.7)
-    # Hot rolling pockets and cooler filaments between them.
-    hot = ease((.78-edge+.5*rag)*1.95) * (.8+.39*rag)
-    energy = (core*.68+.28*base)*tail*(1-.29*blue+.22*rag)
-    glow = .3*base*(1-ease((u-.53)*1.3))
-    color = np.stack([.095*blue+yellow*(1.31+hot), .22*blue+.35*yellow+hot*.59,
-                      blue*.97+yellow*.06+hot*.33],axis=-1)
-    a = np.clip(1.13*energy,0,1)
-    light = color*(a+glow)[...,None]
-    return light,a
+    d = 66.5-x
+    u = d/length
+    travel = np.maximum(0,d)
+    grow = ease(travel/49.)
+    a = travel/15.-t
+    center = 102.5+.051*travel-.0016*travel**2
+    bend = noise(a*.66,t*.49,177)
+    v = (y-center-grow*(6*bend+2*np.sin(.23*travel-3*t)))/13.
+    curl = noise(a*1.1,v*1.9+t*.52,111)
+    eddy = noise(a*2.3+curl,v*3.7-bend,41)
+    fine = noise(a*4.9,v*7.8+t,144)
+    rag = .55*curl+.29*eddy+.16*fine
+    width = .94-.39*ease(travel/17.)+.51*ease((travel-13)/30.)
+    r = np.hypot(v/width,np.minimum(0,d)/9.8)
+    edge = r+(.07+.54*grow)*rag
+    # Expand and split the flame envelope as it gets farther from the pipe.
+    end = u+.26*r+grow*(.23*curl+.14*eddy+.095*fine)
+    tail = 1-ease((end-.70)/.37)
+    veil = np.exp(-1.64*r*r)*tail
+    core = ease((1.04-edge)*3.8)*tail
+    blue = 1-ease((travel+6*rag+6*r-9)/14.)
+    heat = ease((.90-edge+.27*eddy+.3*curl)*2.2)*tail
+    white = ease((.58-edge+.22*curl+.16*fine)*2.4)*tail
+    amber = np.stack([1.16*core+.30*veil, .25*core+.57*heat+.28*white,
+                      .038*core+.10*heat+.65*white],axis=-1)
+    cone = np.stack([.16*core+.47*white, .33*core+.60*heat,
+                     .70*core+.56*veil],axis=-1)
+    alpha = np.clip(.93*core+.39*veil,0,1)
+    return amber*(1-blue[...,None])+cone*blue[...,None],alpha
 
 
 def flare(cold,lit,t,length,flash):
@@ -75,8 +73,8 @@ def idle_frames():
     for tick in range(8):
         den = np.zeros_like(x,dtype=float)
         for t in (tick/8.,1+tick/8.,2+tick/8.):
-            u = (x-89+38*t)/(7+11*t)
-            v = (y-102+3*t*t)/(5+5.3*t)
+            u = (x-65+32*t)/(7+11*t)
+            v = (y-103+3*t*t)/(5+5.3*t)
             angle = 2.35*t+np.hypot(u,v)
             u1=u+.29*np.cos(angle+.94*v)
             v1=v+.32*np.sin(angle+2*u)

@@ -56,6 +56,7 @@ static int cloudy,dyno;
 #define END 180
 #define STRIDE 160
 #define COLS 80
+#define VAPOR_BYTES (96*40/2)
 
 #if flare_bytes > 152*150-STRIDE*(END-TOP)-1536
 #error Enlarged flame frame exceeds the shared workspace
@@ -325,12 +326,15 @@ static void make_palette(void)
    the offset, segment and length of each visible run in the gap
    between the hot jet and the lookup tables. A new view, a change
    of destination (clean plate vs display) or height invalidates it. */
-#define RUN_OFFSET (STRIDE*(END-TOP)+flare_bytes)
+/* The cold 96 x 40 vapor patch and a hot flare share scratch.
+   A narrower jet must not let the vapor decoder overwrite the runs. */
+#define TIP_BYTES (flare_bytes>VAPOR_BYTES ? flare_bytes : VAPOR_BYTES)
+#define RUN_OFFSET (STRIDE*(END-TOP)+((TIP_BYTES+1)&~1))
 #define RUNS ((Word *)(bench_store+RUN_OFFSET))
 #if RUN_OFFSET < 8192+91*80+27*80 || RUN_OFFSET & 1
 #error Wheel schedule must follow both scratch areas and start on an even byte
 #endif
-typedef char check_jet_and_spans_fit[(STRIDE*(END-TOP)+flare_bytes+
+typedef char check_jet_and_spans_fit[(RUN_OFFSET+
         2*(sizeof(tread_runs)+sizeof(rim_runs))+4+482+1536<=sizeof(bench_store)) ? 1 : -1];
 #ifdef CGA_CAR
 typedef char check_cga_hot_slots[flare_count==7 ? 1 : -1];
@@ -342,7 +346,7 @@ static Word *schedule(Word *p,const Byte __far *src,unsigned size,int unit)
     while (size) {
         int y=*src++,x=*src++,n=*src++;
         Byte __far *dst;
-        if (dyno && y>=136) break;
+        if (dyno && y>=141) break;
 #ifdef CGA_CAR
         if (native_cga) {
             y-=rise;
@@ -434,6 +438,33 @@ static void metal(const Word *list,const Byte __far *data,const Word *pal);
     parm [bx] [dx si] [ax] modify exact [ax bx cx dx si di es]
 #endif
 
+/* Follow the actual edge of the bumper. Each group of eight tire
+   pixels has five rows which the body can hide under compression.
+   Draw only exposed rubber after suspension moves, including on a
+   stationary wheel when the brake releases. */
+static void shoulder(int frame,int pose)
+{
+    int i,j,first=pose>0 ? pose : 0;
+    const Byte __far *bits=lip_tread+40*frame+8*first;
+    for (i=first;i<5;i++) {
+        for (j=0;j<8;j++) {
+            int y=lip_top[j]+i-rise;
+            Byte v=*bits++;
+#ifdef CGA_CAR
+            if (native_cga) {
+                *(Word *)(GA_ROW(y)+36+2*j)=TIRE[v];
+            } else
+#endif
+            {
+                Word __far *dst=(Word __far *)(canvas(y)+72+4*j);
+                dst[0]=lugs[v>>4];
+                dst[1]=lugs[v&15];
+            }
+        }
+    }
+    if (first<5) wheel_box(144,lip_top[7]+first,64,lip_top[0]+5-lip_top[7]-first);
+}
+
 /* Keep all sprite walks in the far data segment or locked Win16 bank. */
 static void tread(int frame)
 {
@@ -463,7 +494,7 @@ static void tread(int frame)
     while (n) {
         int y=*p++, x=*p++, w=*p++;
         Word __far *dst=(Word __far *)(canvas(y-rise)+4*x);
-        if (dyno && y>=136) {
+        if (dyno && y>=141) {
             pixels+=w;
             n-=3;
             continue;
@@ -479,14 +510,12 @@ static void tread(int frame)
     art_drop();
 #endif
 #endif
-    /* Most of the original bounding box is stationary fender.
-       Keep the two small glimpses above the shoulder separate. */
-    wheel_box(232,18,8,1);
-    wheel_box(208,56,8,8);
-    wheel_box(192,72,16,8);
-    wheel_box(144,80,80,56);
+    /* Tread glimpses above the bumper and the near contact patch. */
+    wheel_box(248,9,24,8);
+    wheel_box(168,78,40,8);
+    wheel_box(144,86,80,50);
+    wheel_box(152,136,80,dyno ? 5 : 16);
     if (!dyno) {
-        wheel_box(152,136,80,16);
         wheel_box(168,152,88,14);
     }
 }
@@ -861,7 +890,7 @@ static void vapor(int frame,int drop)
     Word *cold=(Word *)(bench_store+STRIDE*(END-TOP));
 #endif
     int top=76+drop,x,y;
-    pipe_expand((Byte *)cold,vapor_bg,1920);
+    pipe_expand((Byte *)cold,vapor_bg,VAPOR_BYTES);
     for (y=0;y<40;y++) {
         const Byte __far *levels=vapor_levels+120*(frame<0 ? 0 : frame)+(y>>2)*12;
         Word __far *dst=(Word __far *)(canvas(top+y));
@@ -1089,6 +1118,7 @@ void pipe_render(const Motor *m,int fresh,Byte __far *pixels,const unsigned *row
     }
     if (pave || dirty_road) pipe_damage(0,166,320,16);
     pose=next;
+    if (force || shift || t!=tire) shoulder(t,pose);
     if (force || t!=tire) tread(tire=t);
     if (force || r!=rim) hub(rim=r);
     if (fresh || !length || pos!=at || length!=streak) {

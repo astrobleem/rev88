@@ -12,7 +12,7 @@ PANEL = ("engine_panel", "instruments", "knob", "track", "points", "tips",
          "vehicle_panel", "gear_font", "rpm_font")
 WHEEL = ("pipe_top", "pipe_bottom", "pipe_bar", "body_left", "body_right",
          "mark_arc", "vapor_bg", "vapor_levels", "smoke_tiles", "smoke_movie",
-         "roller_bed", "roller_ribs", "tread_runs", "tread_frames",
+         "roller_bed", "roller_ribs", "tread_runs", "tread_frames", "lip_top", "lip_tread",
          "rim_runs", "rim_frames", "flare_runs", "flare_frames")
 ARRAY = re.compile(r"^static const unsigned char (?:(?:__far|FILM_BANK) )?"
                    r"(\w+)\[\] = \{\n([\d,\s]+)\};$", re.MULTILINE)
@@ -40,8 +40,12 @@ def pack(src, dest, name, names):
         assets=[]
         for idx,key in enumerate(("pipe_top","pipe_bottom","pipe_bar","roller_bed","flare_frames"),3):
             assets.append((idx,key,tables.pop(key)))
-        for key,base,count in (("tread_frames",20,661),("rim_frames",30,891)):
-            data=tables.pop(key); assert len(data)%count==0
+        for key,base in (("tread_frames",20),("rim_frames",30)):
+            size = key.replace("_frames", "_bytes")
+            count = int(re.search(rf"^#define {size} (\d+)$", rest, re.M)[1])
+            data = tables.pop(key)
+            if not count or len(data)%count:
+                raise ValueError(f"Invalid {size} for {key}")
             n=len(data)//count
             rest=rest.replace(f"#define {key.split('_')[0]}_count (sizeof({key})/{key.split('_')[0]}_bytes)",f"#define {key.split('_')[0]}_count {n}")
             for i in range(n):assets.append((base+i,key+str(i),data[i*count:(i+1)*count]))
