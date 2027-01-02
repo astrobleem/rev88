@@ -7,9 +7,9 @@ engines, wind it up in neutral, then put it in gear and find out how much of
 that torque actually reaches the road. Run it in DOS or in W16 on ELKS.
 
 <p align="center">
-  <img width="48%" src="docs/screenshots/tires.png" alt="Blown Big Block at 5,600 rpm with the brakes held. Road speed is 0 mph, tire speed is 60 mph and the clock still reads 0.00.">
-  <img width="48%" src="docs/screenshots/wheelspin.png" alt="The same pull viewed with F7. Smoke rolls off the rear tire and a flame shoots out of the exhaust."><br>
-  <sub>One pull, two views. Tandy 1000 mode 9 in DOSBox, 320 × 200 in 16 colors, displayed at 4:3.</sub>
+  <img width="48%" src="docs/screenshots/tires.png" alt="CAR panel at 5,600 rpm. The tires are doing 60 mph, road speed is zero and both timers read 0.00.">
+  <img width="48%" src="docs/screenshots/wheelspin.png" alt="F7 during the same burnout. Smoke rolls off the rear tire and a flame shoots from the tailpipe below the 88 badge."><br>
+  <sub>Blown Big Block, brakes held. Press <strong>F7</strong> to go from the gauges to the exhaust. Both views were captured in Tandy 1000 mode 9 in DOSBox.</sub>
 </p>
 
 ## What's new in v1.4.0
@@ -113,8 +113,8 @@ gears and measure both 0–60 mph and the standing quarter mile.
   slots, including weight, engine dimensions and both best times.
 
 <p align="center">
-  <img src="docs/screenshots/engine.png" alt="REV/88 engine tuning screen with tachometer, live horsepower and torque, cylinder and boost controls" width="640"><br>
-  <sub>Earlier engine panel, 640×480 VGA output in QEMU. Cyan shows horsepower and yellow shows torque.</sub>
+  <img src="docs/screenshots/engine.png" alt="Twin Cam Four accelerating in first gear. The ENGINE panel shows the tuning controls, tachometer and live power curves." width="640"><br>
+  <sub>Twin Cam Four on the throttle. Cyan traces horsepower and yellow traces torque. VGA at 640 × 480 with Sound Blaster 386 PCM.</sub>
 </p>
 
 ## Quick start
@@ -133,8 +133,8 @@ runs once without saving. **O** adds native sound to a card. On Tandy,
 base port. Check the hardware and addresses before confirming with **Y**.
 
 <p align="center">
-  <img src="docs/screenshots/setup.png" alt="REV/88 hardware setup menu showing video and sound options" width="640"><br>
-  <sub>DOS setup with Mindscape, Twin PSG and the PC speaker selected on Tandy.</sub>
+  <img src="docs/screenshots/setup.png" alt="REV/88 DOS setup with 640 × 480 VGA at 60 Hz and Sound Blaster 386 PCM selected." width="640"><br>
+  <sub>Setup shows the command for your choices. Here it’s <code>REVGA.EXE /VGA60 /SB386</code>.</sub>
 </p>
 
 You can also start any dashboard directly.
@@ -265,7 +265,13 @@ Leave the weight at 1,400 kg and the final drive at 4.08.
 | 86 × 86 mm | 1,998 cc / 2.00 L | 243 / 250 | 7.70 s | 15.90 s | 100 mph |
 | 90 × 92 mm | 2,341 cc / 2.34 L | 259 / 270 | 7.03 s | 15.32 s | 102 mph |
 
-These are simulation results from `tests/quarter.c`. The graphical footer
+<p align="center">
+  <img width="48%" src="docs/screenshots/quarter-stock.png" alt="Stock 2.00 L Twin Cam Four. The quarter mile takes 15.90 seconds at 100 mph.">
+  <img width="48%" src="docs/screenshots/quarter-tuned.png" alt="The same car at 2.34 L finishes in 15.32 seconds at 102 mph. LAST still shows the stock run."><br>
+  <sub>Same car, same gearing. Going from 2.00 L to 2.34 L cuts 0.58 seconds off the quarter mile. Compare <strong>END</strong> with <strong>LAST</strong> on the right.</sub>
+</p>
+
+The table shows simulation results from `tests/quarter.c`. The graphical footer
 shows the split until the car completes the quarter. CAR shows both clocks.
 On the text dashboard both times are visible on every tuning page.
 
@@ -307,6 +313,12 @@ tap **1** until **DYNO** appears, one step below 500 kg. Press **T**,
 then **F7** and hold **W**. The tire drives the drums. The DYNO speed
 is the roller equivalent. The pipe still puffs and flares, and the tire
 stays clear of smoke. Press **2** on CAR to put the car back on the road.
+
+<p align="center">
+  <img width="48%" src="docs/screenshots/cga.png" alt="Four-color CGA in neutral. The exhaust flares at 0 mph with the rear tire at rest.">
+  <img width="48%" src="docs/screenshots/dyno.png" alt="Tandy 1000 in first gear on the dyno. The tire drives the rollers at 60 mph without tire smoke."><br>
+  <sub>F7 in DOSBox. Four-color CGA shows a throttle blip in neutral (left). The Tandy 1000 shows a 60 mph pull on the dyno (right).</sub>
+</p>
 
 ## Controls
 
