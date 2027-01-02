@@ -27,13 +27,13 @@ def palette(pixels, dither=51):
     luma = rgb.mean(axis=2,keepdims=True)
     # Open up the tread grooves in the four values of black to white.
     # Keep the hot paint and speculars on a separate curve.
-    tire = ((x>146)&(x<228)&(y>10)&(y<166))[:,:,None]
+    tire = ((x>140)&(x<228)&(y>72)&(y<166))[:,:,None]
     toe = np.interp(luma,[0,17,49,81,128,170,214,255],[0,3,51,92,149,192,237,255])
-    stop = np.interp(luma,[0,6,14,23,40,76,190],[0,0,9,42,75,113,210])
+    stop = np.interp(luma,[0,10,19,30,47,79,190],[0,0,6,38,72,96,208])
     chroma = np.ptp(rgb,axis=2,keepdims=True)
     tint = np.clip((chroma-48)/55,0,1)
     cold = np.clip((rgb[:,:,2:3]-rgb[:,:,0:1]-12)/32,0,1)
-    lit = np.where(tire,stop,toe) + (rgb-luma)*(1.0+1.35*cold)
+    lit = np.where(tire,stop,toe) + (rgb-luma)*(1.0+.78*cold)
     warm = (luma-125)*1.2 + 117 + (rgb-luma)*1.16
     rgb = (1-tint)*lit + tint*warm + dither*d[:,:,None]
     rgb = np.clip(rgb,0,255)
@@ -147,8 +147,11 @@ def body_edges():
     Coordinates are in packed bytes. The final row is a sentinel.
     """
     y = np.arange(133)
-    left = np.interp(y,[0,4,9,17,28,44,62,70,76,80,81,131,132],
-                       [129,123,119,114,110,106,103,103,92,84,72,72,0])
+    left = np.interp(y,[0,4,9,17,28,44,59,71,81,131,132],
+                       [129,123,119,114,110,106,104,104,72,72,0])
+    # End the lower lip on full eight-pixel groups. Each group gets
+    # exactly five movable rows in the suspension fringe.
+    left[72:81] = [100,100,96,96,92,92,88,88,84]
     right = np.interp(y,[0,6,12,18,26,42,59,117,118],
                         [129,135,141,144,148,152,154,154,160])
     return np.rint(left).astype('uint8'),np.rint(right).astype('uint8')
@@ -168,6 +171,8 @@ def roller(source, f):
     stripe = (r>101)&(r>g+16)&(g>b+12)&(y>=140)
     ink[stripe] = np.where(g[stripe]>81,14,6)
     far_table(f,'roller_bed',dash.banks(pack(ink[136:182]).tobytes()))
+    # The wheel is still visible for five rows inside this band.
+    # Draw the ordinary animated tread down to the top of the drum.
     # The drum steps 3.75 degrees per rib exposure. An axial rib rotates
     # down towards the viewer. Projection compresses spacing near the top.
     eye = np.array([1.12,.165,1.61])
@@ -189,32 +194,44 @@ def roller(source, f):
 
 def bake(source, fumes, target):
     # Full angular period of six spokes and four times the tread period.
-    plates = [read(source/f'f{i}.png') for i in range(25)]
-    images = [shrink(s) for s in plates[:24]]
-    f0 = palette(images[0])
-    y,x = np.indices(f0.shape)
+    images = [shrink(read(source/f'f{i}.png')) for i in range(24)]
+
+    y,x = np.indices(images[0].shape[:2])
     level = np.array([im.mean(axis=2) for im in images])
     delta = np.ptp(level,axis=0)
 
     left,right = body_edges()
     # Black and dark grey tread. Restrict changes to the blocks to keep
     # the fender, chrome and sidewall clear of tracer noise.
-    lugs = ((x>=145)&(x<208+(y-86)**2/144) & (y>=10)&(y<=165)
-            & ((x>=168)|(y>=67)) & (delta>7))
+    # Follow the far shoulder down to the ground, including the blocks
+    # visible beside the diffuser. Capture the exposed crown separately.
+    side = np.interp(y,[76,96,126,144,156,165],[207,208,213,222,235,254])
+    heel = np.interp(y,[76,119,135,147,156,165],[141,141,149,160,176,194])
+    face = (y>=76)&(y<=165)&(x>=heel)&(x<=side)
+    crown = (y>=9)&(y<76)&(x>=200)&(x<226+(76-y)**2/76)
+    lugs = (face|crown) & (delta>10)
     mask = lugs.reshape(182,40,8).any(axis=2)
+    # Follow the moving underside for five rows at the bumper seam.
+    # Store each column from its first clear row at rest. The renderer
+    # skips the entries hidden by the body at the current compression.
+    shoulder = np.arange(144,208,8)
+    lip = np.array([np.flatnonzero(left<=col//2)[0] for col in shoulder])
     clearance = np.interp(np.arange(182)-5,np.arange(len(left)),left)
     mask &= 4*np.arange(40)[None,:] >= clearance[:,None]
     mask &= (images[0].max(axis=2)<135).reshape(182,40,8).all(axis=2)
     # At high speed the crosscuts nearly disappear, while the channels
     # running around the whole tire stay in sharp focus.
-    rolling = [palette(images[i])!=0 for i in [0,2,4]]
+    # Dither the midtones while keeping the deepest cuts dark.
+    threshold = 34 + 7*(((x%2)*2+(y%2)*3)%4 - 1.5)
+    rolling = [level[i]>threshold for i in (0,2,4)]
     mean = level.mean(axis=0)
     for i in [0,2,4]:
-        signal = (mean*.62 + .38*level[i])[...,None]
-        fast = np.broadcast_to(signal,(182,320,3)).astype(np.uint8)
-        rolling.append(palette(fast)!=0)
+        rolling.append(mean*.51 + .49*level[i] > threshold)
     tires = [np.packbits(im,axis=1) for im in rolling]
     mask &= np.ptp(tires,axis=0)>0
+    assert np.all((left[lip] <= shoulder//2) & (left[lip-1] >= shoulder//2+4))
+    fringe = np.array([bits[lip + row,shoulder//8]
+                       for bits in tires for row in range(5)])
 
     # Reuse four silver ramp values for the machined faces. Two bits
     # per pixel also leave room on the floppy for the hot exposures.
@@ -232,18 +249,28 @@ def bake(source, fumes, target):
     hub = (((x-263)/26)**2 + ((y-87)/44)**2 < 1) & (delta>18)
     rim_mask = hub.reshape(182,80,4).any(axis=2) & (np.ptp(spokes,axis=0)>0)
 
-    # Each jet includes the cold mouth, blue cone and reflected light.
+    # All angles include the entire car and exhaust. Only the combustion
+    # lighting changes between the reference at rest and the flash pass.
+    cold,lit = read(source/'f0.png'),read(source/'f24.png')
+    f0 = palette(images[0])
+    # The arch moves across the outer shoulder. For narrow slivers
+    # beyond the byte-aligned tread runs, use the exposure integrated
+    # across all angles so isolated highlights cannot stick in place.
+    rim_shadow = (y<76)&(x>=202)&(x<300)&(delta>13)&(level.max(axis=0)<105)
+    rim_shadow &= (y<40)|(x<218)|(x>291)
+    f0[rim_shadow] = np.where(mean[rim_shadow]>threshold[rim_shadow],8,0)
+
     gas = [f0]
     variations = [images[0]]
-    for i,length in enumerate([48,85,108,74,101,80]):
-        jet = flare(plates[0],plates[24],.61*i,length,.20+.75*length/110.)
+    for i,length in enumerate([32,63,96,52,89,73]):
+        jet = flare(cold,lit,.53*i,length,.17+.78*length/96.)
         variations.append(shrink(jet))
         gas.append(palette(variations[-1]))
     jets = [pack(im) for im in gas]
     # Reject faint changes to static chrome. They cost more in span
     # headers and scattered writes than they add at 16 colors.
     energy = np.ptp(variations,axis=0).max(axis=2)
-    plume = (x<110) & (y>=75) & (y<132) & (energy>38)
+    plume = (x<110) & (y>=75) & (y<128) & (energy>38)
     jet_mask = plume.reshape(182,160,2).any(axis=2) & (np.ptp(jets,axis=0)>0)
 
     # The idle plume covers the cold mouth and the shaded underbody.
@@ -275,6 +302,8 @@ def bake(source, fumes, target):
         far_table(f,'vapor_levels',idle_frames().tobytes())
         smoke.encode(fumes,f,far_table)
         roller(source, f)
+        far_table(f,'lip_top',lip.astype('uint8').tobytes())
+        far_table(f,'lip_tread',fringe.tobytes())
         layer('tread',tires,mask,f)
         layer('rim',spokes,rim_mask,f)
         layer('flare',jets,jet_mask,f)

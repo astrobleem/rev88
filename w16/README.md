@@ -122,7 +122,7 @@ W16SFX=/path/to/elks-w16 sh w16/check.sh
   from the engine state.
 * [packart.py](packart.py) moves the dashboard sprites and tach patches
   into one Win16 RCDATA resource. A second holds the tire, hub and drum.
-  The bench bank takes 13,606 bytes and the F7 bank takes 6,584 bytes.
+  The bench bank takes 13,606 bytes and the F7 bank takes 7,342 bytes.
   Only the active view's bank stays loaded. During animation, the guest
   loads one additional resource at a time for the background, rollers,
   tread, rim or exhaust. Keep the EXE available on disk. If a bank
