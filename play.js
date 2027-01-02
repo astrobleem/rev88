@@ -1,5 +1,5 @@
 import init,{run} from './marty_pixels_wasm32_player.js';
-window.sharedState={browserFocus:true,cfg:'9016.toml'};
+window.sharedState={browserFocus:true,cfg:'8e69.toml'};
 let started=false, mode=null, tandy=null, audio=null;
 const start=document.querySelector('#start'), status=document.querySelector('#status'), button=document.querySelector('#run-button'), tb=document.querySelector('#tandy-button'), sb=document.querySelector('#sb386-button'), container=document.querySelector('#marty-canvas-container');
 function enableButtons(on){button.disabled=!on;tb.disabled=!on;if(sb)sb.disabled=!on;}
@@ -8,7 +8,7 @@ window.addEventListener('blur',()=>{releaseAllInputs();window.sharedState.browse
 window.addEventListener('focus',()=>{window.sharedState.browserFocus=true;if(tandy)tandy.resume();});
 button.addEventListener('click',async()=>{if(started)return;enableButtons(false);status.textContent='Starting the IBM XT…';try{await init();started=true;mode='ibm';run(window.sharedState.cfg);finish('IBM PC/XT · 4.77 MHz · CGA · PC speaker');}catch(error){status.textContent='Could not start: '+error.message;enableButtons(true);started=false;mode=null;console.error(error);}});
 function script(url){return new Promise((resolve,reject)=>{let e=document.createElement('script');e.src=url;e.onload=resolve;e.onerror=()=>reject(new Error('Could not load DOSBox'));document.head.append(e);});}
-const dosMachines={tandy:{title:'Tandy 1000',bundle:'REV-TANDY-9016.jsdos',label:'Tandy 1000 · DOSBox · 16-color TGA · 3-voice PSG'},sb386:{title:'386 + Sound Blaster',bundle:'REV-SB386-9016.jsdos',label:'386-class · DOSBox · VGA · SB386 PCM'}};
+const dosMachines={tandy:{title:'Tandy 1000',bundle:'REV-TANDY-8e69.jsdos',label:'Tandy 1000 · DOSBox · 16-color TGA · 3-voice PSG'},sb386:{title:'386 + Sound Blaster',bundle:'REV-SB386-8e69.jsdos',label:'386-class · DOSBox · VGA · SB386 PCM'}};
 async function startDosbox(kind){
  if(started)return;const machine=dosMachines[kind];started=true;mode=kind;enableButtons(false);status.textContent='Starting '+machine.title+'.';
  try{
